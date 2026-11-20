@@ -17,11 +17,11 @@ async function dashboard(options) {
   const wrapper = flow.mount(TaskDashboard)
   await flushPromises()
   await wrapper
-    .findAll('.v-chip')
-    .find((chip) => chip.text().trim() === 'All Tasks')
+    .findAll('button')
+    .find((item) => item.text().trim().startsWith('All'))
     .trigger('click')
   await flushPromises()
-  await wrapper.get('thead input[type="checkbox"]').setValue(true)
+  await wrapper.get('.select-all input[type="checkbox"]').setValue(true)
   await flushPromises()
   return { ...flow, wrapper }
 }
@@ -51,7 +51,7 @@ describe('Task dashboard bulk actions', () => {
       },
     ])
     expect(flow.store.currentTask.status).toBe('completed')
-    expect(flow.store.stats.completed).toBe(2)
+    expect(flow.store.tasks.every((task) => task.status === 'completed')).toBe(true)
     expect(document.body.textContent).toContain('2 Tasks updated')
     expect(flow.wrapper.text()).not.toContain('Tasks selected')
     expect(flow.errors).toEqual([])
@@ -128,7 +128,6 @@ it.each([
   ['Admin', false, true, true],
   ['Investigator', true, true, true],
   ['Investigator', false, false, true],
-  ['Analyst', true, false, false],
 ])('uses Case membership for %s (lead %s)', async (role, lead, assign, status) => {
   const flow = await dashboard({ user: { id: 2, role }, lead })
   expect(button(flow.wrapper, 'Bulk Assign').attributes('disabled') === undefined).toBe(assign)
@@ -136,6 +135,15 @@ it.each([
     status,
   )
   expect(flow.writes()).toEqual([])
+})
+
+it('offers no selection or bulk actions to an Analyst lead', async () => {
+  const flow = await taskWorkflow({ user: { id: 2, role: 'Analyst' }, lead: true })
+  const wrapper = flow.mount(TaskDashboard)
+  await flushPromises()
+  expect(wrapper.text()).toContain('Review evidence')
+  expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('Bulk Assign')
 })
 
 it('retries a failed assignee load instead of showing an empty list', async () => {
@@ -312,7 +320,7 @@ it.each(['success', 'error'])(
     await flow.context.select(7)
     await flow.store.loadTasks()
     await flushPromises()
-    await flow.wrapper.get('thead input[type="checkbox"]').setValue(true)
+    await flow.wrapper.get('.select-all input[type="checkbox"]').setValue(true)
     await button(flow.wrapper, 'Bulk Assign').trigger('click')
     await flushPromises()
     await choose(dialog('Bulk Assign'), 'Assign To', 'Unassigned')
@@ -337,10 +345,10 @@ it('denies an Investigator without resolved membership and allows a user-list re
   const wrapper = flow.mount(TaskDashboard)
   await flushPromises()
   await wrapper
-    .findAll('.v-chip')
-    .find((chip) => chip.text().trim() === 'All Tasks')
+    .findAll('button')
+    .find((item) => item.text().trim().startsWith('All'))
     .trigger('click')
-  await wrapper.get('thead input[type="checkbox"]').setValue(true)
+  await wrapper.get('.select-all input[type="checkbox"]').setValue(true)
   await flushPromises()
   expect(button(wrapper, 'Bulk Update Status').attributes('disabled')).toBeDefined()
   await button(wrapper, 'Retry users').trigger('click')
@@ -351,7 +359,7 @@ it('denies an Investigator without resolved membership and allows a user-list re
 it('prunes refreshed and deselected rows before confirming an open draft', async () => {
   const flow = await dashboard()
   await flow.wrapper
-    .findAll('tbody tr')
+    .findAll('.task-wrap')
     .find((row) => row.text().includes('Other task'))
     .get('input[type="checkbox"]')
     .trigger('click')
@@ -394,3 +402,15 @@ it.each(['success', 'error'])(
     expect(flow.store.error).toBeNull()
   },
 )
+
+it('drops the selection of a group when it is collapsed', async () => {
+  const flow = await dashboard()
+  expect(flow.wrapper.text()).toContain('2 Tasks selected')
+  await flow.wrapper
+    .findAll('button')
+    .find((item) => item.text().startsWith('Not Started'))
+    .trigger('click')
+  await flushPromises()
+  expect(flow.wrapper.text()).not.toContain('Tasks selected')
+  expect(flow.wrapper.text()).not.toContain('Review evidence')
+})

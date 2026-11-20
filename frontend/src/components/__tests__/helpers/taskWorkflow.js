@@ -186,3 +186,13 @@ export async function choose(root, name, option) {
   await new DOMWrapper(item).trigger('click')
   await flushPromises()
 }
+export async function menuItem(label) {
+  const item = [...document.querySelectorAll('.v-overlay--active .v-list-item')].find(
+    (el) => el.textContent.trim() === label,
+  )
+  if (!item) throw new Error(`Missing menu item ${label}`)
+  await new DOMWrapper(item).trigger('click')
+  await flushPromises()
+  // VMenu closes after its close delay; reopening before then toggles it shut again.
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}

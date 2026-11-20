@@ -14,13 +14,7 @@
           class="mb-4"
         />
 
-        <v-textarea
-          v-model="formData.description"
-          :rules="[(v) => !!v || 'Description is required']"
-          label="Description"
-          rows="3"
-          class="mb-4"
-        />
+        <v-textarea v-model="formData.description" label="Description" rows="3" class="mb-4" />
 
         <v-select
           v-if="!isEdit"

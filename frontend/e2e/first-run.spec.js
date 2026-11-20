@@ -61,18 +61,15 @@ async function exerciseTasks(page) {
   await dialog.getByLabel('Description', { exact: true }).fill('Review migration behavior')
   await dialog.getByLabel('Title', { exact: true }).press('Enter')
   await expect(dialog).toBeHidden()
-  await page.getByText('All Tasks', { exact: true }).click()
-  const row = page.getByRole('row').filter({ hasText: 'Migration review' })
-  await expect(row).toBeVisible()
-  await row.getByRole('button', { name: 'Assign Migration review', exact: true }).click()
-  const assign = page.getByRole('dialog', { name: 'Assign Task', exact: true })
-  await assign.getByLabel('Assign To', { exact: true }).press('ArrowDown')
-  await page.getByRole('option', { name: administrator.username, exact: true }).click()
-  await assign.getByRole('button', { name: 'Assign', exact: true }).click()
-  await expect(assign).toBeHidden()
-  await expect(page.getByText('Task assigned successfully', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /^All · \d+$/ }).click()
+  await page.getByRole('button', { name: 'Assign Migration review', exact: true }).click()
+  await page.getByRole('menuitem', { name: administrator.username, exact: true }).click()
+  await expect(
+    page.getByText(`Assigned “Migration review” to ${administrator.username}`, { exact: true }),
+  ).toBeVisible()
   await captureOperations(page, 'tasks')
-  await row.getByRole('link', { name: 'Migration review', exact: true }).click()
+  await page.getByRole('button', { name: 'Migration review', exact: true }).click()
+  await page.getByRole('link', { name: 'Full details', exact: true }).click()
   await expect(
     page.getByRole('heading', { name: 'Task: Migration review', exact: true }),
   ).toBeVisible()

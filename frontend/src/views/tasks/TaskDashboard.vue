@@ -8,7 +8,7 @@
     <template #header-actions>
       <div class="d-flex align-center ga-2">
         <v-btn
-          :disabled="!canCreateTasks"
+          v-if="canLead"
           color="white"
           prepend-icon="mdi-plus"
           variant="text"
@@ -33,98 +33,41 @@
       </div>
     </template>
 
-    <v-row class="mb-4">
-      <v-col v-for="card in statCards" :key="card.label" cols="12" md="3" sm="6">
-        <v-card variant="outlined">
-          <v-card-text class="text-center pa-4">
-            <div class="text-headline-large font-weight-bold" :class="card.color">
-              {{ card.value }}
-            </div>
-            <div class="text-body-medium text-medium-emphasis">{{ card.label }}</div>
-          </v-card-text>
-        </v-card>
-      </v-col>
-    </v-row>
+    <TaskList
+      ref="taskList"
+      v-model:selected="selected"
+      :loading="loading"
+      :show-select="true"
+      :tasks="caseTasks"
+    />
 
-    <v-card variant="outlined">
-      <v-card-title class="operations-heading d-flex flex-wrap ga-3 align-center pa-4 bg-surface">
-        <v-icon class="me-3" color="primary" icon="mdi-format-list-checks" size="large" />
-        <div class="flex-grow-1">
-          <h2 class="text-title-large font-weight-bold">Task Management</h2>
-          <div class="text-body-medium text-medium-emphasis">
-            Track and manage tasks for the active case
-          </div>
-        </div>
-      </v-card-title>
-
-      <v-divider />
-
-      <v-card-text class="pa-4">
-        <v-row class="mb-0 align-center">
-          <v-col cols="12" md="8">
-            <div class="d-flex align-center ga-2 flex-wrap">
-              <span class="text-body-medium font-weight-medium me-2">Filter:</span>
-              <v-chip-group
-                v-model="activeQuickFilter"
-                color="primary"
-                selected-class="text-primary"
-                variant="outlined"
-              >
-                <v-chip filter size="small" value="all"> All Tasks </v-chip>
-                <v-chip filter size="small" value="me"> My Tasks </v-chip>
-              </v-chip-group>
-            </div>
-          </v-col>
-
-          <v-col cols="12" md="4">
-            <div class="d-flex align-center ga-2 justify-end">
-              <v-text-field
-                v-model="searchQuery"
-                clearable
-                hide-details
-                label="Search tasks..."
-                prepend-inner-icon="mdi-magnify"
-                class="operations-search"
-              />
-            </div>
-          </v-col>
-        </v-row>
-      </v-card-text>
-
-      <v-divider />
-      <TaskTable
-        v-model="selected"
-        :loading="loading"
-        :show-select="true"
-        :tasks="filteredAndSearchedTasks"
+    <v-slide-y-reverse-transition>
+      <v-sheet
+        v-if="selected.length > 0"
+        elevation="5"
+        rounded="pill"
+        class="bulk-bar d-flex align-center ga-2 px-4 py-2"
       >
-        <template #empty-title>{{ getEmptyStateTitle() }}</template>
-        <template #empty-message>{{ getEmptyStateMessage() }}</template>
-        <template #empty-action>
-          <v-btn
-            v-if="shouldShowCreateButton()"
-            :disabled="!canCreateTasks"
-            color="primary"
-            prepend-icon="mdi-plus"
-            @click="showCreateDialog = true"
-          >
-            Create First Task
-          </v-btn>
-        </template>
-      </TaskTable>
-    </v-card>
-
-    <v-row v-if="selected.length > 0" class="mt-4">
-      <v-col>
-        <span class="mr-3" role="status">{{ selected.length }} Tasks selected</span>
-        <v-btn :disabled="!canAssign || pending" @click="openBulk('assign', $event)"
-          >Bulk Assign</v-btn
+        <span class="me-2" role="status">{{ selected.length }} Tasks selected</span>
+        <v-btn
+          :disabled="!canAssign || pending"
+          size="small"
+          variant="tonal"
+          @click="openBulk('assign', $event)"
         >
-        <v-btn :disabled="!canUpdate || pending" class="ml-2" @click="openBulk('status', $event)"
-          >Bulk Update Status</v-btn
+          Bulk Assign
+        </v-btn>
+        <v-btn
+          :disabled="!canUpdate || pending"
+          size="small"
+          variant="tonal"
+          @click="openBulk('status', $event)"
         >
-      </v-col>
-    </v-row>
+          Bulk Update Status
+        </v-btn>
+        <v-btn :disabled="pending" size="small" variant="text" @click="selected = []">Clear</v-btn>
+      </v-sheet>
+    </v-slide-y-reverse-transition>
 
     <v-dialog
       :model-value="!!kind"
@@ -186,54 +129,30 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useBulkTaskActions } from '@/composables/useBulkTaskActions'
+import { useTaskPermissions } from '@/composables/useTaskPermissions'
 import { useActiveCaseStore } from '@/stores/activeCase'
 import { useTaskStore } from '@/stores/taskStore'
-import { useAuthStore } from '@/stores/auth'
-import { useTaskTable } from '@/composables/useTaskTable'
 import { TASK_STATUS_OPTIONS } from '@/constants/tasks'
 import TaskForm from '@/components/tasks/TaskForm.vue'
-import TaskTable from '@/components/tasks/TaskTable.vue'
+import TaskList from '@/components/tasks/TaskList.vue'
 import BaseDashboard from '@/components/BaseDashboard.vue'
 
 const taskStore = useTaskStore()
-const authStore = useAuthStore()
-const { canCreateTasks } = useTaskTable()
+const { canLead } = useTaskPermissions()
 
 const showCreateDialog = ref(false)
 const context = useActiveCaseStore()
 const refreshButton = ref(null)
+const taskList = ref(null)
 let bulkActivator
 let bulkCaseId
-const searchQuery = ref('')
-const activeQuickFilter = ref('me')
 
 const loading = computed(() => taskStore.loading)
 const error = computed(() => taskStore.error)
-const statCards = computed(() => [
-  { label: 'Total Tasks', value: taskStore.stats.total },
-  { label: 'My Tasks', value: taskStore.stats.myTasks, color: 'text-primary' },
-  { label: 'Overdue', value: taskStore.stats.overdue, color: 'text-warning' },
-  { label: 'Completed', value: taskStore.stats.completed, color: 'text-success' },
-])
-
-const filteredAndSearchedTasks = computed(() => {
-  let result = taskStore.tasks.filter((task) => task.case_id === context.activeCaseId)
-
-  if (activeQuickFilter.value === 'me' && authStore.user) {
-    result = result.filter((task) => task.assigned_to?.id === authStore.user.id)
-  }
-
-  if (searchQuery.value) {
-    const query = searchQuery.value.toLowerCase()
-    result = result.filter(
-      (task) =>
-        task.title.toLowerCase().includes(query) ||
-        (task.description || '').toLowerCase().includes(query),
-    )
-  }
-
-  return result
-})
+const caseTasks = computed(() =>
+  taskStore.tasks.filter((task) => task.case_id === context.activeCaseId),
+)
+const displayedTasks = computed(() => taskList.value?.visibleTasks ?? [])
 
 const {
   selected,
@@ -255,7 +174,7 @@ const {
   submit,
   loadUsers,
   refresh,
-} = useBulkTaskActions(filteredAndSearchedTasks)
+} = useBulkTaskActions(displayedTasks)
 
 function openBulk(action, event) {
   bulkCaseId = context.activeCaseId
@@ -282,32 +201,7 @@ async function handleCreateTask(taskData) {
     await loadTasks()
   } catch (error) {
     console.error('Failed to create task:', error)
-    // Dialog remains open on error
   }
-}
-
-const getEmptyStateTitle = () => {
-  if (searchQuery.value) {
-    return 'No tasks found'
-  } else if (activeQuickFilter.value === 'me') {
-    return 'No tasks assigned to you'
-  } else {
-    return 'No tasks yet'
-  }
-}
-
-const getEmptyStateMessage = () => {
-  if (searchQuery.value) {
-    return "Try adjusting your search terms to find the task you're looking for."
-  } else if (activeQuickFilter.value === 'me') {
-    return "You don't have any tasks assigned. Check 'All Tasks' to see unassigned tasks."
-  } else {
-    return 'Get started by creating your first task to track work in this case.'
-  }
-}
-
-const shouldShowCreateButton = () => {
-  return !searchQuery.value && activeQuickFilter.value === 'all' && canCreateTasks.value
 }
 
 onMounted(async () => {
@@ -318,3 +212,13 @@ onMounted(async () => {
   }
 })
 </script>
+
+<style scoped>
+.bulk-bar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+}
+</style>

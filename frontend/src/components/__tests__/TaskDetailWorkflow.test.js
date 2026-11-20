@@ -203,11 +203,7 @@ it.each(['assignment', 'status'])(
   async (operation) => {
     const flow = await detail()
     if (operation === 'assignment') await button(flow.wrapper, 'Change assignee').trigger('click')
-    else
-      await flow.wrapper
-        .findAll('.v-chip')
-        .find((chip) => chip.text() === 'Not Started')
-        .trigger('click')
+    else await button(flow.wrapper, 'Change status').trigger('click')
     await flushPromises()
     const form = dialog(operation === 'assignment' ? 'Assign Task' : 'Update Status')
     await choose(
@@ -235,6 +231,20 @@ it.each(['assignment', 'status'])(
     expect(flow.errors).toHaveLength(1)
   },
 )
+
+it('unassigns from the detail dialog once the assignee is cleared', async () => {
+  const flow = await detail()
+  await button(flow.wrapper, 'Change assignee').trigger('click')
+  await flushPromises()
+  const form = dialog('Assign Task')
+  await form.get('[aria-label="Clear Assign To"]').trigger('click')
+  await flushPromises()
+  flow.mutations.push({ data: taskRecord({ assigned_to_id: null, assigned_to: null }) })
+  await button(form, 'Unassign').trigger('click')
+  await flushPromises()
+  expect(flow.writes()[0]).toMatchObject({ url: '/api/tasks/42/assign', params: { user_id: null } })
+  expect(flow.store.currentTask.assigned_to_id).toBeNull()
+})
 
 it.fails(
   'retains acknowledged custom fields after a full edit is rejected (03-tasks-custom-field-draft)',

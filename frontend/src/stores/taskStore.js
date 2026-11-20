@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import taskService from '@/services/task'
-import { TASK_STATUS } from '@/constants/tasks'
 import { useActiveCaseStore } from './activeCase'
 import { useAuthStore } from './auth'
 
@@ -30,26 +29,6 @@ export const useTaskStore = defineStore('task', () => {
     },
     { flush: 'sync' },
   )
-
-  const currentUserId = computed(() => authStore.user?.id)
-
-  const myTasks = computed(() =>
-    tasks.value.filter((t) => t.assigned_to_id === currentUserId.value),
-  )
-
-  const overdueTasks = computed(() =>
-    tasks.value.filter((t) => {
-      if (!t.due_date || t.status === TASK_STATUS.COMPLETED) return false
-      return new Date(t.due_date) < new Date()
-    }),
-  )
-
-  const stats = computed(() => ({
-    total: tasks.value.length,
-    myTasks: myTasks.value.length,
-    overdue: overdueTasks.value.length,
-    completed: tasks.value.filter((t) => t.status === TASK_STATUS.COMPLETED).length,
-  }))
 
   async function loadTemplates() {
     try {
@@ -209,10 +188,6 @@ export const useTaskStore = defineStore('task', () => {
     currentTask,
     loading,
     error,
-
-    myTasks,
-    overdueTasks,
-    stats,
 
     loadTemplates,
     loadTasks,
