@@ -16,10 +16,6 @@ export function dueDateFromToday(days) {
   return new Date(todayUtc() + days * DAY).toISOString()
 }
 
-export function toDateInput(iso) {
-  return iso ? iso.slice(0, 10) : ''
-}
-
 export function fromDateInput(value) {
   return value ? new Date(value).toISOString() : null
 }

@@ -14,7 +14,7 @@
       type="date"
       aria-label="Due date"
       class="date-input"
-      :value="toDateInput(value)"
+      :value="value?.slice(0, 10) ?? ''"
       @change="$emit('pick', fromDateInput($event.target.value))"
     />
     <v-btn v-if="value" size="small" variant="text" @click="$emit('pick', null)">
@@ -24,7 +24,7 @@
 </template>
 
 <script setup>
-import { dueDateFromToday, fromDateInput, toDateInput } from '@/composables/taskDates'
+import { dueDateFromToday, fromDateInput } from '@/composables/taskDates'
 
 defineProps({ value: { type: String, default: null } })
 defineEmits(['pick'])

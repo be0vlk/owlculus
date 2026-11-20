@@ -410,12 +410,7 @@ const quickAddInput = ref(null)
 const confirmDialog = ref(null)
 const collapsed = reactive({ [TASK_STATUS.COMPLETED]: true })
 const notice = reactive({ show: false, text: '', color: undefined, undo: null })
-const draft = reactive({
-  title: '',
-  priority: TASK_PRIORITY.MEDIUM,
-  due_date: null,
-  assigned_to_id: null,
-})
+const draft = reactive(blankDraft())
 
 const inScope = (task, value) =>
   value === 'all' ||
@@ -519,8 +514,8 @@ function errorText(error, action) {
   return error.response?.data?.detail || 'Failed to update task'
 }
 
-function notify(text, undo = null) {
-  Object.assign(notice, { show: true, text, color: undefined, undo })
+function notify(text, undo = null, color = undefined) {
+  Object.assign(notice, { show: true, text, color, undo })
 }
 
 async function save(call, text, revert, action = 'update') {
@@ -528,12 +523,7 @@ async function save(call, text, revert, action = 'update') {
     await call()
     notify(text, revert)
   } catch (error) {
-    Object.assign(notice, {
-      show: true,
-      text: errorText(error, action),
-      color: 'error',
-      undo: null,
-    })
+    notify(errorText(error, action), null, 'error')
   }
 }
 
@@ -590,12 +580,7 @@ async function remove(task) {
     await taskStore.deleteTask(task.id)
     notify(`Deleted “${task.title}”`)
   } catch (error) {
-    Object.assign(notice, {
-      show: true,
-      text: error.response?.data?.detail || 'Failed to delete task',
-      color: 'error',
-      undo: null,
-    })
+    notify(error.response?.data?.detail || 'Failed to delete task', null, 'error')
   }
 }
 
@@ -603,13 +588,17 @@ function defaultAssignee() {
   return scope.value === 'me' && isMember.value ? me.value.id : null
 }
 
-function resetDraft() {
-  Object.assign(draft, {
+function blankDraft() {
+  return {
     title: '',
     priority: TASK_PRIORITY.MEDIUM,
     due_date: null,
     assigned_to_id: defaultAssignee(),
-  })
+  }
+}
+
+function resetDraft() {
+  Object.assign(draft, blankDraft())
 }
 
 async function quickAdd() {
@@ -621,12 +610,7 @@ async function quickAdd() {
     notify(`Added “${title}”`)
     resetDraft()
   } catch (error) {
-    Object.assign(notice, {
-      show: true,
-      text: error.response?.data?.detail || 'Failed to create task',
-      color: 'error',
-      undo: null,
-    })
+    notify(error.response?.data?.detail || 'Failed to create task', null, 'error')
   } finally {
     adding.value = false
     await nextTick()
