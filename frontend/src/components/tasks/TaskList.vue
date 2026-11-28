@@ -363,12 +363,6 @@
             </div>
           </div>
         </div>
-        <div
-          v-if="!group.tasks.length"
-          class="empty-group px-4 pb-3 text-medium-emphasis text-body-small"
-        >
-          No {{ TASK_STATUS_LABELS[group.status].toLowerCase() }} tasks.
-        </div>
       </template>
     </section>
 
@@ -791,8 +785,7 @@ button.cell:hover {
   opacity: 1;
 }
 
-.expanded,
-.empty-group {
+.expanded {
   padding-left: 96px;
 }
 
