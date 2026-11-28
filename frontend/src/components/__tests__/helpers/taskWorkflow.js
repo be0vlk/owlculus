@@ -9,7 +9,7 @@ import { useActiveCaseStore } from '@/stores/activeCase'
 import { useTaskStore } from '@/stores/taskStore'
 import ContextMenuHost from '@/components/ContextMenuHost.vue'
 import { mountWithVuetify } from './vuetify'
-export { menuItems, rightClick, tickedItems } from './vuetify'
+export { hoverMenuItem, menuItems, rightClick, tickedItems } from './vuetify'
 
 const originalAdapter = api.defaults.adapter
 const stores = []

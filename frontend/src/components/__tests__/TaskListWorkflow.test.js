@@ -6,6 +6,7 @@ import {
   deferred,
   dialog,
   field,
+  hoverMenuItem,
   menuItem,
   menuItems,
   rightClick,
@@ -313,7 +314,7 @@ describe('Task row context menu', () => {
     const flow = await table()
     rightClick(taskRow(flow.wrapper, 'Review evidence'))
     await flushPromises()
-    await menuItem('Status')
+    await hoverMenuItem('Status')
     expect(tickedItems()).toEqual(['Not Started'])
     flow.mutations.push({ data: taskRecord({ status: 'in_progress' }) })
     await menuItem('In Progress')
@@ -334,7 +335,7 @@ describe('Task row context menu', () => {
     const flow = await table()
     rightClick(taskRow(flow.wrapper, 'Review evidence'))
     await flushPromises()
-    await menuItem('Priority')
+    await hoverMenuItem('Priority')
     expect(tickedItems()).toEqual(['Medium'])
     flow.mutations.push({ data: taskRecord({ priority: 'high' }) })
     await menuItem('High')
@@ -342,7 +343,7 @@ describe('Task row context menu', () => {
 
     rightClick(taskRow(flow.wrapper, 'Review evidence'))
     await flushPromises()
-    await menuItem('Assign to')
+    await hoverMenuItem('Assign to')
     expect(tickedItems()).toEqual(['assignee'])
     flow.mutations.push({
       data: taskRecord({ assigned_to_id: 10, assigned_to: { id: 10, username: 'new-owner' } }),

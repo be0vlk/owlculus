@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import ContextMenuHost from '@/components/ContextMenuHost.vue'
 import { useContextMenu } from '@/composables/useContextMenu'
-import { menuItems, mountWithVuetify, rightClick, tickedItems } from './helpers/vuetify'
+import { hoverMenuItem, menuItems, mountWithVuetify, rightClick, tickedItems } from './helpers/vuetify'
 
 function mountRows(items) {
   const picked = vi.fn()
@@ -78,8 +78,7 @@ describe('shared context menu host', () => {
     ])
     rightClick(wrapper.findAll('.row')[0].element)
     await flushPromises()
-    document.querySelector('.v-overlay--active .v-list-item').click()
-    await flushPromises()
+    await hoverMenuItem('Status')
     expect(tickedItems()).toEqual(['Open'])
     ;[...document.querySelectorAll('.v-overlay--active .v-list-item')]
       .find((el) => el.textContent.trim() === 'Closed')

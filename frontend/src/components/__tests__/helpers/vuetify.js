@@ -66,6 +66,17 @@ export async function pickMenuItem(label) {
   await flushPromises()
 }
 
+export async function hoverMenuItem(label) {
+  const item = [...document.querySelectorAll('.v-overlay--active .v-list-item')].find(
+    (el) => el.textContent.trim() === label,
+  )
+  if (!item) throw new Error(`Missing menu item ${label}`)
+  item.dispatchEvent(new MouseEvent('mouseenter'))
+  // Past VMenu's 300 ms open delay.
+  await new Promise((resolve) => setTimeout(resolve, 350))
+  await flushPromises()
+}
+
 export function tickedItems() {
   return [...document.querySelectorAll('.v-overlay--active [aria-checked="true"]')].map((el) =>
     el.textContent.trim(),

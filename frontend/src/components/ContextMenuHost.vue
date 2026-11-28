@@ -9,7 +9,7 @@
   >
     <v-list density="compact" role="menu" min-width="200">
       <template v-for="item in state.items" :key="item.title">
-        <v-menu v-if="item.children" submenu open-on-click>
+        <v-menu v-if="item.children" submenu open-on-hover>
           <template #activator="{ props: sub }">
             <v-list-item
               v-bind="sub"
