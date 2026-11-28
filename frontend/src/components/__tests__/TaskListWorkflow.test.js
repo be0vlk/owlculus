@@ -261,6 +261,26 @@ describe('Task list mutation integration', () => {
     expect(flow.wrapper.text()).not.toContain('Review evidence')
   })
 
+  it('moves a dragged row to the status group it is dropped on, only for users who can update status', async () => {
+    const flow = await table()
+    const dataTransfer = { setData: vi.fn() }
+    await taskRow(flow.wrapper, 'Review evidence').trigger('dragstart', { dataTransfer })
+    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', 'Review evidence')
+    flow.mutations.push({ data: taskRecord({ status: 'completed' }) })
+    const completed = flow.wrapper
+      .findAll('section')
+      .find((section) => section.get('.group-head').text().startsWith('Completed'))
+    await completed.trigger('drop', { dataTransfer })
+    await flushPromises()
+    expect(flow.writes()).toEqual([
+      { method: 'put', url: '/api/tasks/42/status', params: { status: 'completed' }, data: null },
+    ])
+    expect(flow.store.tasks[0].status).toBe('completed')
+
+    const analyst = await table({ user: { id: 2, role: 'Analyst' } })
+    expect(analyst.wrapper.find('[draggable="true"]').exists()).toBe(false)
+  })
+
   it('opens the description in place and links to the full task page', async () => {
     const flow = await table()
     await button(flow.wrapper, 'Review evidence').trigger('click')

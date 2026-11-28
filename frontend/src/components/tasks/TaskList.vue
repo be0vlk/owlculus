@@ -126,7 +126,14 @@
       <p class="text-body-medium text-medium-emphasis">{{ empty.message }}</p>
     </div>
 
-    <section v-for="group in visibleTasks.length ? groups : []" :key="group.status">
+    <section
+      v-for="group in visibleTasks.length ? groups : []"
+      :key="group.status"
+      :class="{ 'drop-target': dropStatus === group.status }"
+      @dragover="draggedId && ($event.preventDefault(), (dropStatus = group.status))"
+      @dragleave="!$event.currentTarget.contains($event.relatedTarget) && (dropStatus = null)"
+      @drop.prevent="dropOn(group.status)"
+    >
       <v-divider />
       <button
         type="button"
@@ -151,7 +158,16 @@
           class="task-wrap"
           :class="{ selected: selected.includes(task.id) }"
         >
-          <div class="task-grid align-center px-4" @contextmenu="onRowMenu($event, task)">
+          <div
+            class="task-grid align-center px-4"
+            :class="{ dragging: draggedId === task.id }"
+            :draggable="canUpdateStatus"
+            @contextmenu="onRowMenu($event, task)"
+            @dragstart="
+              ((draggedId = task.id), $event.dataTransfer.setData('text/plain', task.title))
+            "
+            @dragend="draggedId = dropStatus = null"
+          >
             <div>
               <v-checkbox-btn
                 v-if="showSelect && canUpdateStatus"
@@ -410,6 +426,8 @@ const quickAddInput = ref(null)
 const confirmDialog = ref(null)
 const collapsed = reactive({ [TASK_STATUS.COMPLETED]: true })
 const draft = reactive(blankDraft())
+const draggedId = ref(null)
+const dropStatus = ref(null)
 
 const inScope = (task, value) =>
   value === 'all' ||
@@ -524,6 +542,12 @@ async function save(call, action = 'update') {
 function setStatus(task, status) {
   if (status === task.status) return
   return save(() => taskStore.updateTaskStatus(task.id, status))
+}
+
+function dropOn(status) {
+  const task = props.tasks.find((item) => item.id === draggedId.value)
+  draggedId.value = dropStatus.value = null
+  if (task) return setStatus(task, status)
 }
 
 function toggleDone(task) {
@@ -698,6 +722,24 @@ defineExpose({ visibleTasks })
 .task-wrap:hover,
 .task-wrap.selected {
   background: rgb(var(--v-theme-on-surface), 0.04);
+}
+
+[draggable='true'] {
+  cursor: grab;
+}
+
+[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.task-grid.dragging {
+  opacity: 0.5;
+}
+
+section.drop-target {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+  background: rgb(var(--v-theme-primary), 0.06);
 }
 
 .task-title {
