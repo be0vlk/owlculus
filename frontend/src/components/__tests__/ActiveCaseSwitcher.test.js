@@ -53,12 +53,13 @@ it('shows failed resolution and offers a retry', async () => {
 
 const cases = [
   { id: 1, case_number: '2609-01', title: 'Missing person investigation', status: 'Open' },
-  { id: 2, case_number: '2609-02', title: 'Archived fraud investigation', status: 'Closed' },
+  { id: 2, case_number: '2609-02', title: 'Corporate fraud investigation', status: 'Open' },
+  { id: 3, case_number: '2609-03', title: 'Archived theft investigation', status: 'Closed' },
 ]
 
-async function mountResolvedSwitcher() {
+async function mountResolvedSwitcher(activeId = 1) {
   caseService.getCases.mockResolvedValue(cases)
-  await useActiveCaseStore().initialize(1)
+  await useActiveCaseStore().initialize(activeId)
   return mountWithVuetify(ActiveCaseSwitcher, { attachTo: document.body })
 }
 
@@ -83,8 +84,44 @@ it('prevents free text entry and switches to an existing case from the menu', as
   expect(useActiveCaseStore().activeCaseId).toBe(2)
   expect(wrapper.get('.active-case-summary').text()).toContain(cases[1].case_number)
   expect(wrapper.get('.active-case-summary').text()).toContain(cases[1].title)
-  expect(wrapper.get('.active-case-summary').text()).toContain('Closed')
+  expect(wrapper.get('.active-case-summary').text()).toContain('Open')
   expect(wrapper.get('[aria-live="polite"]').text()).toContain(cases[1].title)
+})
+
+async function openMenuTitles(wrapper) {
+  await wrapper.get('.v-field').trigger('mousedown')
+  await flushPromises()
+  return [...document.querySelectorAll('.v-list-item')].map((element) => element.textContent)
+}
+
+it('leaves closed cases out of the menu', async () => {
+  const titles = await openMenuTitles(await mountResolvedSwitcher())
+  expect(titles.some((text) => text.includes(cases[1].title))).toBe(true)
+  expect(titles.some((text) => text.includes(cases[2].title))).toBe(false)
+})
+
+it('orders the menu by case number', async () => {
+  caseService.getCases.mockResolvedValue([
+    { id: 4, case_number: '2610-10', title: 'Tenth', status: 'Open' },
+    { id: 5, case_number: '2610-02', title: 'Second', status: 'Open' },
+    { id: 6, case_number: '2609-05', title: 'Earlier month', status: 'Open' },
+  ])
+  await useActiveCaseStore().initialize(4)
+  const wrapper = mountWithVuetify(ActiveCaseSwitcher, { attachTo: document.body })
+  const titles = await openMenuTitles(wrapper)
+  expect(titles.map((text) => text.match(/\d{4}-\d+/)[0])).toEqual([
+    '2609-05',
+    '2610-02',
+    '2610-10',
+  ])
+})
+
+it('keeps a closed active case shown as the current selection', async () => {
+  const wrapper = await mountResolvedSwitcher(3)
+  expect(wrapper.get('.active-case-summary').text()).toContain(cases[2].title)
+  expect(wrapper.get('.active-case-summary').text()).toContain('Closed')
+  const titles = await openMenuTitles(wrapper)
+  expect(titles.some((text) => text.includes(cases[2].title))).toBe(true)
 })
 
 it('opens with the keyboard and dismisses without changing the active case', async () => {

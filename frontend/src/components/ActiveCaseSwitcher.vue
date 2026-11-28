@@ -83,10 +83,13 @@ import { useAuthStore } from '../stores/auth'
 const activeCase = useActiveCaseStore()
 const auth = useAuthStore()
 const options = computed(() =>
-  activeCase.accessibleCases.map((item) => ({
-    ...item,
-    label: `${item.case_number} — ${item.title} (${item.status})`,
-  })),
+  activeCase.accessibleCases
+    .filter((item) => item.status !== 'Closed' || item.id === activeCase.activeCaseId)
+    .map((item) => ({
+      ...item,
+      label: `${item.case_number} — ${item.title} (${item.status})`,
+    }))
+    .sort((a, b) => a.case_number.localeCompare(b.case_number, undefined, { numeric: true })),
 )
 </script>
 
