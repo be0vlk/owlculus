@@ -117,6 +117,11 @@ describe('shared context menu host', () => {
     expect([state.x, state.y]).toEqual([300, 140])
     button.dispatchEvent(new MouseEvent('click', { detail: 1, clientX: 12, clientY: 34 }))
     expect([state.x, state.y]).toEqual([12, 34])
+    button.addEventListener('contextmenu', (event) => open(event, [{ title: 'Rename' }]))
+    button.dispatchEvent(
+      new MouseEvent('contextmenu', { cancelable: true, clientX: 56, clientY: 78 }),
+    )
+    expect([state.x, state.y]).toEqual([56, 78])
     close()
   })
 })

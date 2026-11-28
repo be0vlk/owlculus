@@ -222,9 +222,9 @@ const props = defineProps({
     type: Number,
     required: true,
   },
-  userRole: {
-    type: String,
-    default: 'Analyst',
+  canEdit: {
+    type: Boolean,
+    default: false,
   },
 })
 
@@ -243,7 +243,6 @@ const showError = ref(false)
 const errorMessage = ref('')
 
 const contextMenu = useContextMenu()
-const canEdit = computed(() => props.userRole !== 'Analyst')
 
 const ITEMS_PER_PAGE_OPTIONS = [
   { value: 10, title: '10' },
@@ -360,28 +359,28 @@ const deleteEntities = async (targets, label) => {
 }
 
 function onRowMenu(event, item) {
-  const isSelected = selected.value.some(({ id }) => id === item.id)
-  if (selected.value.length > 1 && isSelected) {
-    contextMenu.open(event, [
+  const narrow = contextMenu.openRow(event, {
+    selected: selected.value.map(({ id }) => id),
+    id: item.id,
+    items: [
+      { title: 'Open', icon: 'mdi-eye', action: () => emit('view', item) },
+      {
+        title: 'Delete',
+        icon: 'mdi-delete',
+        show: props.canEdit && !deleting.value,
+        action: () => deleteEntities([item], 'this entity'),
+      },
+    ],
+    bulkItems: [
       {
         title: 'Delete Selected',
         icon: 'mdi-delete',
-        show: canEdit.value && !deleting.value,
+        show: props.canEdit && !deleting.value,
         action: () => deleteEntities(selected.value, `${selected.value.length} entities`),
       },
-    ])
-    return
-  }
-  const opened = contextMenu.open(event, [
-    { title: 'Open', icon: 'mdi-eye', action: () => emit('view', item) },
-    {
-      title: 'Delete',
-      icon: 'mdi-delete',
-      show: canEdit.value && !deleting.value,
-      action: () => deleteEntities([item], 'this entity'),
-    },
-  ])
-  if (opened && selected.value.length && !isSelected) selected.value = [item]
+    ],
+  })
+  if (narrow) selected.value = [item]
 }
 
 const exportEntities = async (format) => {

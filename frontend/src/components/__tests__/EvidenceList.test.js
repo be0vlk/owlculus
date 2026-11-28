@@ -206,8 +206,8 @@ async function pickMenuItem(label) {
 }
 
 describe('Evidence right-click menu', () => {
-  it('offers each row the actions an Investigator can take', async () => {
-    const { list } = mountMenuList()
+  it.each(['Investigator', 'Admin'])('offers each row the actions an %s can take', async (role) => {
+    const { list } = mountMenuList(role)
     expect((await rightClickEvidence(list, 'Documents')).defaultPrevented).toBe(true)
     expect(menuItems()).toEqual(['Create Subfolder', 'Upload Files', 'Rename', 'Delete'])
     await rightClickEvidence(list, 'notes.txt')

@@ -696,20 +696,13 @@ function rowItems(task) {
 }
 
 function onRowMenu(event, task) {
-  const selecting = props.showSelect && canUpdateStatus.value
-  const ids = selected.value
-  if (selecting && ids.length > 1 && ids.includes(task.id)) {
-    contextMenu.open(event, props.bulkItems)
-    return
-  }
-  if (
-    contextMenu.open(event, rowItems(task)) &&
-    selecting &&
-    ids.length &&
-    !ids.includes(task.id)
-  ) {
-    selected.value = [task.id]
-  }
+  const narrow = contextMenu.openRow(event, {
+    selected: props.showSelect && canUpdateStatus.value ? selected.value : [],
+    id: task.id,
+    items: rowItems(task),
+    bulkItems: props.bulkItems,
+  })
+  if (narrow) selected.value = [task.id]
 }
 
 defineExpose({ visibleTasks })

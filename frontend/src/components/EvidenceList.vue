@@ -143,7 +143,7 @@
                     @click.stop="viewContent(item)"
                   />
                   <v-btn
-                    v-if="rowItems(item).some((action) => action.show !== false)"
+                    v-if="hasItems(rowItems(item))"
                     size="x-small"
                     variant="text"
                     icon="mdi-dots-vertical"
@@ -207,7 +207,7 @@ import { ref, computed, watch } from 'vue'
 import { evidenceService } from '../services/evidence'
 import { getErrorMessage } from '@/utils/errorMessage'
 import { copyToClipboard } from '@/utils/clipboard'
-import { useContextMenu } from '@/composables/useContextMenu'
+import { hasItems, useContextMenu } from '@/composables/useContextMenu'
 import ConfirmationDialog from './ConfirmationDialog.vue'
 import CreateFolderDialog from './CreateFolderDialog.vue'
 import EvidenceTemplateSelectionModal from './EvidenceTemplateSelectionModal.vue'
@@ -341,21 +341,15 @@ function rowItems(item) {
 }
 
 function onRowMenu(event, item) {
-  const ids = selectedItems.value
-  if (ids.length > 1 && ids.includes(item.id)) {
-    contextMenu.open(event, [
-      {
-        title: 'Delete Selected',
-        icon: 'mdi-delete',
-        show: canEdit.value,
-        action: deleteSelected,
-      },
-    ])
-    return
-  }
-  if (contextMenu.open(event, rowItems(item)) && ids.length && !ids.includes(item.id)) {
-    selectedItems.value = [item.id]
-  }
+  const narrow = contextMenu.openRow(event, {
+    selected: selectedItems.value,
+    id: item.id,
+    items: rowItems(item),
+    bulkItems: [
+      { title: 'Delete Selected', icon: 'mdi-delete', show: canEdit.value, action: deleteSelected },
+    ],
+  })
+  if (narrow) selectedItems.value = [item.id]
 }
 
 const openCreateFolder = (parentId) => {

@@ -115,7 +115,7 @@ const mountTable = async (entities = [matchingEntity], exportError = null) => {
   if (exportError) entityService.exportEntities.mockRejectedValue(exportError)
   else entityService.exportEntities.mockResolvedValue(download)
   const wrapper = mount(EntityDataTable, {
-    props: { caseId: 42, userRole: 'Investigator' },
+    props: { caseId: 42, canEdit: true },
     global,
   })
   await flushPromises()
@@ -250,7 +250,7 @@ describe('EntityDataTable workflow', () => {
       .mockRejectedValueOnce(new Error('Deletion service unavailable'))
       .mockResolvedValueOnce()
     const wrapper = mount(EntityDataTable, {
-      props: { caseId: 42, userRole: 'Investigator' },
+      props: { caseId: 42, canEdit: true },
       global,
     })
     await flushPromises()
@@ -282,7 +282,7 @@ describe('EntityDataTable workflow', () => {
   it('reports a loading failure and lets the user retry', async () => {
     entityService.getCaseEntities.mockRejectedValueOnce(new Error('Entity service unavailable'))
     const wrapper = mount(EntityDataTable, {
-      props: { caseId: 42, userRole: 'Investigator' },
+      props: { caseId: 42, canEdit: true },
       global,
     })
     await flushPromises()
@@ -374,7 +374,7 @@ const person = (id, first) => ({
   created_at: `2026-09-0${id}T00:00:00Z`,
 })
 
-async function mountMenuTable(userRole = 'Investigator') {
+async function mountMenuTable(canEdit = true) {
   entityService.getCaseEntities.mockResolvedValue([
     person(3, 'Cara'),
     person(2, 'Bo'),
@@ -385,9 +385,9 @@ async function mountMenuTable(userRole = 'Investigator') {
   mountWithVuetify(
     {
       components: { EntityDataTable, ContextMenuHost },
-      setup: () => ({ userRole, onView: (item) => views.push(item.id) }),
+      setup: () => ({ canEdit, onView: (item) => views.push(item.id) }),
       template: `<v-app>
-        <EntityDataTable :case-id="42" :user-role="userRole" @view="onView" />
+        <EntityDataTable :case-id="42" :can-edit="canEdit" @view="onView" />
         <ContextMenuHost />
       </v-app>`,
     },
@@ -468,8 +468,8 @@ describe('EntityDataTable right-click menu', () => {
     expect(entityService.deleteEntity.mock.calls.map(([, id]) => id).sort()).toEqual([1, 3])
   })
 
-  it('gives an Analyst Open only, and hides delete controls', async () => {
-    await mountMenuTable('Analyst')
+  it('gives read-only users Open only, and hides delete controls', async () => {
+    await mountMenuTable(false)
     await selectEntity('Al')
     await selectEntity('Bo')
     expect((await rightClickEntity('Bo')).defaultPrevented).toBe(false)

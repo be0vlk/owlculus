@@ -20,6 +20,8 @@ function wantsNativeMenu(event) {
   )
 }
 
+export const hasItems = (items) => visible(items).length > 0
+
 // Items: { title, icon?, show?, active?, children?, action? }
 export function useContextMenu() {
   function open(event, items) {
@@ -28,7 +30,8 @@ export function useContextMenu() {
     if (!shown.length) return false
     event.preventDefault()
     // A keyboard-activated button click has no pointer position; anchor under the button.
-    const anchor = event.detail === 0 && event.currentTarget?.getBoundingClientRect?.()
+    const anchor =
+      event.type === 'click' && event.detail === 0 && event.currentTarget?.getBoundingClientRect()
     Object.assign(state, {
       open: true,
       key: state.key + 1,
@@ -39,9 +42,19 @@ export function useContextMenu() {
     return true
   }
 
+  // Returns true when the clicked row should become the only selection.
+  function openRow(event, { selected = [], id, items, bulkItems = [] }) {
+    const inSelection = selected.includes(id)
+    if (selected.length > 1 && inSelection) {
+      open(event, bulkItems)
+      return false
+    }
+    return open(event, items) && selected.length > 0 && !inSelection
+  }
+
   function close() {
     state.open = false
   }
 
-  return { state, open, close }
+  return { state, open, openRow, close }
 }

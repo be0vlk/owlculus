@@ -75,7 +75,7 @@
             <EntityDataTable
               ref="entityTableRef"
               :case-id="caseId"
-              :user-role="userRole"
+              :can-edit="userRole !== 'Analyst'"
               @create="openNewEntityModal"
               @view="showEntityDetails"
             />
