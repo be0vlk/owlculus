@@ -20,7 +20,25 @@
           </div>
         </div>
 
+        <v-chip
+          v-if="executionStatus"
+          :color="getStatusColor(executionStatus)"
+          :prepend-icon="getStatusIcon(executionStatus)"
+          variant="tonal"
+        >
+          {{ getStatusText(executionStatus) }}
+        </v-chip>
+
         <div class="d-flex ga-2">
+          <v-btn
+            v-if="cancellable"
+            :loading="cancelling"
+            variant="tonal"
+            color="error"
+            @click="$emit('cancel')"
+          >
+            Cancel execution
+          </v-btn>
           <v-btn
             v-if="hasResults"
             variant="tonal"
@@ -43,6 +61,7 @@
 
       <v-card-text class="flex-grow-1 pa-0">
         <v-container class="py-6 px-6" style="max-width: none">
+          <slot name="status" />
           <v-card
             v-if="parameters && Object.keys(parameters).length"
             variant="outlined"
@@ -126,10 +145,18 @@ import { computed } from 'vue'
 import { useDisplay } from 'vuetify'
 import PluginResult from '@/components/plugins/PluginResult.vue'
 import { formatDate } from '@/composables/dateUtils.js'
-import { formatParameterName } from '@/utils/huntDisplayUtils'
+import {
+  formatParameterName,
+  getPluginDisplayName,
+  getStatusColor,
+  getStatusIcon,
+  getStatusText,
+} from '@/utils/huntDisplayUtils'
 
 const props = defineProps({
   executionStatus: { type: String, default: null },
+  cancellable: { type: Boolean, default: false },
+  cancelling: { type: Boolean, default: false },
   retrievalLoading: { type: Boolean, default: false },
   retrievalComplete: { type: Boolean, default: true },
   retrievalError: { type: String, default: null },
@@ -158,7 +185,7 @@ const props = defineProps({
 
 const hasResults = computed(() => props.results?.length > 0)
 
-const emit = defineEmits(['export', 'retry'])
+const emit = defineEmits(['export', 'retry', 'cancel'])
 
 const { mdAndDown } = useDisplay()
 
@@ -166,16 +193,6 @@ const isOpen = defineModel({ type: Boolean, default: false })
 
 const closeModal = () => {
   isOpen.value = false
-}
-
-const getPluginDisplayName = (name) => {
-  if (!name) return 'Unknown Plugin'
-
-  return name
-    .replace(/Plugin$/, '')
-    .replace(/([A-Z])/g, ' $1')
-    .trim()
-    .replace(/^./, (str) => str.toUpperCase())
 }
 
 const getPluginIcon = (name) => {

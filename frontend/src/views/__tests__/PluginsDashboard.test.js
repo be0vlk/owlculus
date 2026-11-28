@@ -2,14 +2,20 @@ import { expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mountWithVuetify } from '@/components/__tests__/helpers/vuetify'
 import PluginsDashboard from '../PluginsDashboard.vue'
+import CaseExecutionHistory from '@/components/plugins/CaseExecutionHistory.vue'
 import { pluginService } from '@/services/plugin'
 
 const activeCase = vi.hoisted(() => ({ activeCaseId: 7, ready: true }))
 vi.mock('@/stores/activeCase', () => ({ useActiveCaseStore: () => activeCase }))
 
 vi.mock('@/services/plugin', () => ({
-  pluginService: { listPlugins: vi.fn(), executePlugin: vi.fn(), getHistory: vi.fn().mockResolvedValue({ items: [] }) },
+  pluginService: {
+    listPlugins: vi.fn(),
+    executePlugin: vi.fn(),
+    getHistory: vi.fn().mockResolvedValue({ items: [] }),
+  },
 }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ userRole: 'Analyst' }) }))
 vi.mock('@/services/api', () => ({ default: { get: vi.fn() } }))
 
@@ -80,4 +86,26 @@ it('validates keyboard submissions, disables pending requests, and permits retry
   expect(wrapper.text()).toContain('Service unavailable')
   expect(wrapper.get('input').element.value).toBe('example.org')
   expect(wrapper.get('button[type="submit"]').element.disabled).toBe(false)
+})
+
+it('passes the accepted execution id to the history without leaving the Plugins tab', async () => {
+  pluginService.listPlugins.mockResolvedValue({
+    ExamplePlugin: { display_name: 'Example', enabled: true, parameters: {} },
+  })
+  pluginService.executePlugin.mockResolvedValue({ id: 99 })
+  const wrapper = mountWithVuetify(PluginsDashboard, {
+    global: {
+      stubs: {
+        BaseDashboard: { template: '<main><slot /></main>' },
+        CaseExecutionHistory: true,
+      },
+    },
+  })
+  await flushPromises()
+  await wrapper.get('button[aria-label="Configure Example"]').trigger('click')
+  await flushPromises()
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.findComponent(CaseExecutionHistory).props('executionId')).toBe(99)
+  expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toContain('Plugins')
 })

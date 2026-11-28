@@ -16,6 +16,7 @@
       Available history remains below.
       <v-btn variant="text" @click="loadHunts">Retry hunt history</v-btn>
     </v-alert>
+    <v-alert v-if="cancelError" type="error" role="alert" class="mb-3">{{ cancelError }}</v-alert>
     <p v-if="!pluginLoading && !pluginError && !plugins.length">
       No plugin executions for this case.
     </p>
@@ -32,28 +33,58 @@
         </caption>
         <thead>
           <tr>
-            <th scope="col">Type</th>
+            <th v-if="allowHunts" scope="col">Type</th>
             <th scope="col">Execution</th>
+            <th scope="col">Target</th>
             <th scope="col">Status</th>
             <th scope="col">Started</th>
+            <th scope="col">Duration</th>
             <th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in visibleRows" :key="row.key">
-            <td>{{ row.type }}</td>
+          <tr
+            v-for="row in visibleRows"
+            :key="row.key"
+            class="history-row"
+            @click="open(row)"
+            @contextmenu="contextMenu.open($event, rowItems(row))"
+          >
+            <td v-if="allowHunts">{{ row.type }}</td>
             <td class="execution-name">
               {{ row.name }} <span class="text-medium-emphasis">#{{ row.id }}</span>
             </td>
-            <td>{{ row.status }}</td>
-            <td>{{ formatDate(row.createdAt) }}</td>
+            <td class="execution-name">{{ row.target }}</td>
             <td>
+              <v-chip
+                :color="row.statusColor"
+                :prepend-icon="getStatusIcon(row.statusKey)"
+                size="small"
+                variant="tonal"
+              >
+                {{ row.status }}
+              </v-chip>
+            </td>
+            <td>{{ formatDate(row.createdAt) }}</td>
+            <td>{{ row.duration }}</td>
+            <td class="text-no-wrap">
               <v-btn
+                icon="mdi-eye"
+                size="small"
                 variant="text"
                 :aria-label="`View ${row.type} ${row.name} execution #${row.id}`"
-                @click="open(row)"
-                >View execution</v-btn
-              >
+                @click.stop="open(row)"
+              />
+              <v-btn
+                v-if="row.cancellable"
+                icon="mdi-stop-circle-outline"
+                size="small"
+                variant="text"
+                color="error"
+                :loading="cancellingId === row.id"
+                :aria-label="`Cancel ${row.name} execution #${row.id}`"
+                @click.stop="cancelRow(row)"
+              />
             </td>
           </tr>
         </tbody>
@@ -86,8 +117,9 @@
     </v-btn>
     <PluginExecutionViewer
       v-if="selected"
-      :key="`${caseId}:${selected.key}:${selectionVersion}`"
+      :key="`${caseId}:${selected.key}`"
       :execution-id="selected.id"
+      @close="onViewerClose"
     />
   </section>
 </template>
@@ -98,12 +130,22 @@ import { useRouter } from 'vue-router'
 import { huntService } from '@/services/hunt'
 import { usePluginHistory } from '@/composables/usePluginHistory'
 import { formatDate } from '@/composables/dateUtils'
-import { formatHuntExecutionTitle } from '@/utils/huntDisplayUtils'
+import { useContextMenu } from '@/composables/useContextMenu'
+import { pluginService } from '@/services/plugin'
+import {
+  calculateDuration,
+  getHuntTargetSummary,
+  getPluginDisplayName,
+  getStatusColor,
+  getStatusIcon,
+  getStatusText,
+} from '@/utils/huntDisplayUtils'
 import PluginExecutionViewer from './PluginExecutionViewer.vue'
 
 const props = defineProps({
   caseId: { type: Number, required: true },
   allowHunts: { type: Boolean, default: false },
+  executionId: { type: Number, default: null },
 })
 const router = useRouter()
 const {
@@ -119,7 +161,9 @@ const hunts = ref([])
 const huntLoading = ref(false)
 const huntError = ref(null)
 const selected = ref(null)
-const selectionVersion = ref(0)
+const cancelError = ref(null)
+const cancellingId = ref(null)
+const contextMenu = useContextMenu()
 watch(
   accessDenied,
   (denied) => {
@@ -156,27 +200,36 @@ async function loadHunts() {
 
 const rows = computed(() =>
   [
-    ...plugins.value.map((item) => ({
-      key: `plugin:${item.id}`,
-      kind: 'plugin',
-      type: 'Plugin',
-      id: item.id,
-      name: item.plugin_name,
-      status: item.dispatch_state === 'recovery_waiting' ? 'Recovery waiting' : item.status,
-      createdAt: item.created_at,
-    })),
+    ...plugins.value.map((item) => {
+      const waiting = item.dispatch_state === 'recovery_waiting'
+      return {
+        key: `plugin:${item.id}`,
+        kind: 'plugin',
+        type: 'Plugin',
+        id: item.id,
+        name: getPluginDisplayName(item.plugin_name),
+        target: getHuntTargetSummary(item.parameters, 'general'),
+        statusKey: item.status,
+        status: waiting ? 'Recovery waiting' : getStatusText(item.status),
+        statusColor: waiting ? 'warning' : getStatusColor(item.status),
+        createdAt: item.created_at,
+        duration: calculateDuration(item.started_at, item.completed_at),
+        cancellable: ['queued', 'running'].includes(item.status),
+      }
+    }),
     ...(props.allowHunts ? hunts.value : []).map((item) => ({
       key: `hunt:${item.id}`,
       kind: 'hunt',
       type: 'Hunt',
       id: item.id,
-      name: formatHuntExecutionTitle(
-        item.hunt_display_name || 'Hunt Execution',
-        item.initial_parameters || {},
-        item.hunt_category || 'general',
-      ),
-      status: item.status,
+      name: item.hunt_display_name || 'Hunt Execution',
+      target: getHuntTargetSummary(item.initial_parameters, item.hunt_category || 'general'),
+      statusKey: item.status,
+      status: getStatusText(item.status),
+      statusColor: getStatusColor(item.status),
       createdAt: item.created_at,
+      duration: calculateDuration(item.started_at, item.completed_at),
+      cancellable: false,
     })),
   ].sort(
     (a, b) =>
@@ -191,9 +244,40 @@ function open(row) {
     router.push(`/case/${props.caseId}/hunts/execution/${row.id}`)
   } else {
     selected.value = row
-    selectionVersion.value++
   }
 }
+
+function onViewerClose() {
+  selected.value = null
+  loadPlugins()
+}
+
+async function cancelRow(row) {
+  cancelError.value = null
+  cancellingId.value = row.id
+  try {
+    await pluginService.cancelExecution(row.id)
+    await loadPlugins()
+  } catch (failure) {
+    cancelError.value = failure.response?.data?.detail || failure.message
+  } finally {
+    cancellingId.value = null
+  }
+}
+
+const rowItems = (row) => [
+  {
+    title: row.kind === 'hunt' ? 'Open hunt execution' : 'View results',
+    icon: 'mdi-eye',
+    action: () => open(row),
+  },
+  {
+    title: 'Cancel',
+    icon: 'mdi-stop-circle-outline',
+    show: row.cancellable,
+    action: () => cancelRow(row),
+  },
+]
 
 const pageCount = computed(() => Math.max(1, Math.ceil(rows.value.length / pageSize.value)))
 const visibleRows = computed(() =>
@@ -218,9 +302,19 @@ function refresh() {
 }
 
 watch(
+  () => props.executionId,
+  (id) => {
+    if (id) {
+      selected.value = { key: `plugin:${id}`, id }
+      loadPlugins()
+    }
+  },
+)
+watch(
   () => props.caseId,
   () => {
     selected.value = null
+    cancelError.value = null
     historyRepositioned.value = false
     page.value = 1
   },
@@ -253,6 +347,10 @@ onScopeDispose(() => huntController?.abort())
 .execution-name {
   overflow-wrap: anywhere;
   min-width: 12rem;
+}
+
+.history-row {
+  cursor: pointer;
 }
 
 .page-size {
