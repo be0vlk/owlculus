@@ -24,12 +24,12 @@
             ><span>Conversations</span></v-btn
           >
           <v-btn
-            v-if="!sharedSnapshot && shareableMessages.length"
+            v-if="!sharedSnapshot && (shareableMessages.length || shares.length)"
             variant="text"
             prepend-icon="mdi-share-variant-outline"
             aria-label="Share conversation"
             :disabled="sharing"
-            @click="openSharing(shareableMessages.at(-1).id)"
+            @click="openSharing(shareableMessages.at(-1)?.id ?? null)"
             ><span>Share</span></v-btn
           >
           <v-btn
@@ -112,6 +112,7 @@
             :message="message"
             :shared="!!sharedSnapshot"
             :sharing="sharing"
+            :continue-offered="!!canContinue && message.position === latestRun.position + 1"
             @review="reviewIndex = index"
             @share="openSharing"
           />
@@ -155,9 +156,7 @@
             @keydown="composerKeydown"
           />
           <div class="strixy-composer-tools">
-            <span class="strixy-compose-hint">{{
-              loading ? 'Reviewing your sources…' : 'Enter to send'
-            }}</span
+            <span class="strixy-compose-hint">{{ loading ? '' : 'Enter to send' }}</span
             ><v-btn
               v-if="loading"
               icon="mdi-stop"
@@ -190,9 +189,7 @@
       :messages="messages"
       :conversation-id="conversationId"
       :loading="historyLoading"
-      :disabled="!!availabilityError || changingConversation"
       @select="selectConversation"
-      @new="handleNewChat"
     />
 
     <StrixyReviewDialog
@@ -351,11 +348,6 @@ const conversationItems = computed(() =>
           show: !!latestRun.value,
           disabled: !canChat.value || loading.value,
           action: () => controlRun('reanalyze'),
-        },
-        {
-          title: 'Shared snapshots',
-          icon: 'mdi-share-variant-outline',
-          action: () => (sharingOpen.value = true),
         },
         {
           title: 'Delete conversation',
@@ -538,6 +530,9 @@ onMounted(async () => {
   }
 })
 watch(() => route?.query.share, openLinkedShare)
+watch(sharingOpen, (open) => {
+  if (!open) shareThroughId.value = null
+})
 watch(
   () => conversationId.value,
   () => {

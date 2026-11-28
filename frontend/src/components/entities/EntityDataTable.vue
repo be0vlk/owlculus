@@ -169,18 +169,9 @@
       <template v-slot:no-data>
         <v-container class="text-center pa-8">
           <v-icon class="mb-4" color="grey-lighten-1" size="64"> mdi-account-group-outline </v-icon>
-          <h3 class="text-title-large font-weight-medium mb-2">No Entities Found</h3>
           <p class="text-body-medium text-medium-emphasis">
             {{ getNoDataMessage() }}
           </p>
-          <v-btn
-            class="mt-4"
-            color="primary"
-            prepend-icon="mdi-plus"
-            @click="$emit('create', $event)"
-          >
-            Add First Entity
-          </v-btn>
         </v-container>
       </template>
 
@@ -216,7 +207,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['view', 'create', 'deleted'])
+const emit = defineEmits(['view', 'deleted'])
 
 const entities = ref([])
 const loading = ref(false)

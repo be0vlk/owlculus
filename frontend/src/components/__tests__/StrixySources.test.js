@@ -168,6 +168,8 @@ it('distinguishes examined attachment lines from partial and unavailable attachm
   expect(review.text()).toContain('File is encrypted')
   expect(review.text()).toContain('Evidence #10: Attachment examined')
   expect(review.text()).toContain('Page 2')
+  expect(review.text()).toContain('Page/image 1: Examined.')
+  expect(review.text()).toContain('Page/image 2: Unavailable.')
   expect(review.text()).toContain('Pages 3–4 unexamined')
   expect(review.text()).toContain('This page could not be rendered faithfully')
   expect(review.text()).toContain(

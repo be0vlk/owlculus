@@ -165,6 +165,14 @@ describe('EntityDataTable exports', () => {
     },
   )
 
+  it('shows only the empty-state message, with no duplicate heading or add button', async () => {
+    const { wrapper } = await mountTable([])
+
+    expect(wrapper.text()).toContain('No entities have been added to this case yet')
+    expect(wrapper.text()).not.toContain('No Entities Found')
+    expect(wrapper.text()).not.toContain('Add First Entity')
+  })
+
   it('disables export when no entity matches the filters', async () => {
     const { wrapper } = await mountTable([])
 

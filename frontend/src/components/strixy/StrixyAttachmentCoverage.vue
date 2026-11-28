@@ -4,7 +4,7 @@
     {{ states[outcome.state] || 'Attachment unexamined' }}.
     <span v-if="outcome.units_read">{{ outcome.units_read }} content units prepared.</span>
     <div v-for="page in outcome.pages || []" :key="page.unit">
-      Page/image {{ page.unit }}: {{ states[page.state] || 'Unexamined' }}.
+      Page/image {{ page.unit }}: {{ pageStates[page.state] || 'Unexamined' }}.
       {{ reasons[page.reason] || '' }}
     </div>
     <div v-if="outcome.unexamined_from">
@@ -29,6 +29,12 @@ const states = {
   partly_read: 'Attachment partly examined',
   unavailable: 'Attachment unavailable',
   unexamined: 'Attachment unexamined',
+}
+const pageStates = {
+  read: 'Examined',
+  partly_read: 'Partly examined',
+  unavailable: 'Unavailable',
+  unexamined: 'Unexamined',
 }
 const reasons = {
   attachment_unit_limit: 'Attachment unit limit reached. Continue analysis to examine more.',

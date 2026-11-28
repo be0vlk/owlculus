@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   getFolderTree: vi.fn(),
   getCaseExecutions: vi.fn(),
   replaceRoute: vi.fn(),
+  role: 'Investigator',
   route: { params: { id: '42' }, query: {} },
 }))
 
@@ -33,7 +34,7 @@ vi.mock('vue-router', () => ({
 }))
 
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ user: { role: 'Investigator' } }),
+  useAuthStore: () => ({ user: { role: mocks.role } }),
 }))
 
 vi.mock('@/stores/activeCase', () => {
@@ -205,6 +206,7 @@ describe('CaseDashboard', () => {
     toasts.value = []
     vi.clearAllMocks()
     mocks.route.query = {}
+    mocks.role = 'Investigator'
     mocks.activeCase.activeCaseId = 42
     mocks.getCase.mockResolvedValue({
       id: 42,
@@ -255,6 +257,65 @@ describe('CaseDashboard', () => {
 
     expect(mocks.downloadBlob).not.toHaveBeenCalled()
     expect(toasts.value).toEqual([{ text: 'Failed to export case', color: 'error', role: 'alert' }])
+  })
+
+  it.each([
+    ['Analyst', 'Plugins', false],
+    ['Investigator', 'Plugins & Hunts', true],
+  ])('shows %s the %s tab and Add Entity only when they can edit', async (role, label, canAdd) => {
+    mocks.role = role
+    const wrapper = await mountDashboard({
+      stubs: {
+        VTabs: defineComponent({ template: '<div><slot /></div>' }),
+        VTab: defineComponent({
+          props: ['text'],
+          template: '<span data-testid="tab">{{ text }}</span>',
+        }),
+        VWindow: PassthroughStub,
+        VWindowItem: PassthroughStub,
+      },
+    })
+    const tabs = wrapper.findAll('[data-testid="tab"]').map((tab) => tab.text())
+    expect(tabs).toContain(label)
+    expect(tabs).not.toContain(canAdd ? 'Plugins' : 'Plugins & Hunts')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Add Entity')).toBe(canAdd)
+  })
+
+  it('confirms saved notes with a toast and drops the mode chip and status line', async () => {
+    const wrapper = await mountEditingDashboard()
+    try {
+      const button = (text) => wrapper.findAll('button').find((item) => item.text() === text)
+      await wrapper
+        .findAll('[role="tab"]')
+        .find((tab) => tab.text() === 'Notes')
+        .trigger('click')
+      await button('Edit Notes').trigger('click')
+      await button('Save').trigger('click')
+      await flushPromises()
+      expect(toasts.value).toEqual(['Notes saved'])
+      expect(wrapper.text()).not.toContain('View Mode')
+      expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('asks only whether to open a newly created entity', async () => {
+    const wrapper = await mountEditingDashboard()
+    try {
+      wrapper
+        .findComponent({ name: 'NewEntityModal' })
+        .vm.$emit('created', { id: 7, entity_type: 'person', data: { first_name: 'Ada' } })
+      await flushPromises()
+      expect(wrapper.text()).toContain('to add more details?')
+      expect(wrapper.text()).not.toContain('created successfully')
+      expect(wrapper.text()).toContain('No, thanks')
+      expect(wrapper.text()).toContain('Yes, edit entity')
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('opens a valid tab from the URL and preserves tab changes in navigation state', async () => {

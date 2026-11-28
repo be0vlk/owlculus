@@ -172,12 +172,11 @@ it('mirrors the conversation and message kebabs on right-click', async () => {
   }
   await mountChat()
   const conversation = await openKebab('Conversation actions')
-  expect(conversation).toEqual(['Export conversation', 'Shared snapshots', 'Delete conversation'])
+  expect(conversation).toEqual(['Export conversation', 'Delete conversation'])
   expect((await headerMenu(wrapper.get('header h1'))).defaultPrevented).toBe(true)
   expect(menuItems()).toEqual(conversation)
 
   const answer = wrapper.get('.assistant-message')
-  expect(await openKebab('Actions for answer')).toEqual(['Share through here'])
   expect((await headerMenu(answer.get('.message-heading'))).defaultPrevented).toBe(true)
   expect(menuItems()).toEqual(['Share through here'])
   await pickMenuItem('Share through here')
@@ -189,4 +188,57 @@ it('mirrors the conversation and message kebabs on right-click', async () => {
   expect(await openKebab('Conversation actions')).toContain('Reanalyze current data')
   await headerMenu(wrapper.get('header'))
   expect(menuItems()).toContain('Reanalyze current data')
+})
+
+it('shares through a message from its icon button and never keeps a stale target', async () => {
+  history = [{ id: 'one', title: 'Who is Ada?', created_at: '2026-09-12T12:00:00Z' }]
+  transcript = {
+    messages: [
+      { id: 'q', role: 'user', content: 'Who is Ada?', timestamp: '2026-09-12T12:00:00Z' },
+      { id: 'a', role: 'assistant', content: 'An analyst.', timestamp: '2026-09-12T12:00:01Z' },
+    ],
+    runs: [],
+  }
+  await mountChat()
+  const body = new DOMWrapper(document.body)
+  await wrapper.get('.assistant-message [aria-label="Share through here"]').trigger('click')
+  await flushPromises()
+  expect(body.get('[role="dialog"]').text()).toContain('Create snapshot')
+  await body.get('[aria-label="Close sharing"]').trigger('click')
+  await flushPromises()
+
+  wrapper.findComponent(StrixyChat).vm.sharingOpen = true
+  await flushPromises()
+  const dialog = body.get('[role="dialog"]')
+  expect(dialog.text()).toContain('Shared snapshots')
+  expect(dialog.text()).not.toContain('Create snapshot')
+  expect(dialog.text()).not.toContain('No snapshots have been shared.')
+})
+
+it('drops the incomplete-review sentence only from the answer the Continue notice covers', async () => {
+  const coverage = { complete: false, attachment_outcomes: [] }
+  const turn = (n, position) => [
+    { id: `q${n}`, role: 'user', content: `Q${n}`, position, timestamp: '2026-09-12T12:00:00Z' },
+    {
+      id: `a${n}`,
+      role: 'assistant',
+      content: `A${n}`,
+      position: position + 1,
+      coverage,
+      timestamp: '2026-09-12T12:00:01Z',
+    },
+  ]
+  history = [{ id: 'one', title: 'Q1', created_at: '2026-09-12T12:00:00Z' }]
+  transcript = {
+    messages: [...turn(1, 0), ...turn(2, 2)],
+    runs: [
+      { id: 'r1', position: 0, status: 'completed', source_coverage: coverage },
+      { id: 'r2', position: 2, status: 'completed', source_coverage: coverage },
+    ],
+  }
+  await mountChat()
+  expect(wrapper.get('.run-notice').text()).toContain('The review is incomplete')
+  const answers = wrapper.findAll('.assistant-message')
+  expect(answers[0].text()).toContain('not fully reviewed')
+  expect(answers[1].text()).not.toContain('not fully reviewed')
 })
