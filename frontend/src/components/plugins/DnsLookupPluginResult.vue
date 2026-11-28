@@ -90,14 +90,6 @@
     </div>
 
     <PluginStatusAlert
-      v-for="(item, index) in completionMessages"
-      :key="`complete-${index}`"
-      type="complete"
-      :message="item.data.message"
-      plugin-name="DNS Lookup"
-    />
-
-    <PluginStatusAlert
       v-for="(item, index) in errorMessages"
       :key="`error-${index}`"
       type="error"
@@ -123,9 +115,7 @@ const props = defineProps({
   },
 })
 
-const { statusMessages, completionMessages, errorMessages, dataResults } = usePluginResults(
-  toRef(props, 'result'),
-)
+const { statusMessages, errorMessages, dataResults } = usePluginResults(toRef(props, 'result'))
 
 const dnsResults = computed(() => dataResults.value.map((item) => item.data))
 </script>

@@ -144,13 +144,6 @@
     </div>
 
     <PluginStatusAlert
-      v-for="(item, index) in completionMessages"
-      :key="`complete-${index}`"
-      type="complete"
-      :message="'Subdomain enumeration complete'"
-    />
-
-    <PluginStatusAlert
       v-for="(item, index) in errorMessages"
       :key="`error-${index}`"
       type="error"
@@ -176,9 +169,7 @@ const props = defineProps({
   },
 })
 
-const { statusMessages, completionMessages, errorMessages, dataResults } = usePluginResults(
-  toRef(props, 'result'),
-)
+const { statusMessages, errorMessages, dataResults } = usePluginResults(toRef(props, 'result'))
 
 const subdomainResults = computed(() => {
   return dataResults.value.filter(

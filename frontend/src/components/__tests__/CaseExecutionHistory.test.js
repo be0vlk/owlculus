@@ -49,7 +49,7 @@ it('reopens a failed run from case history after reload with retained typed resu
   await flushPromises()
   await viewRow(wrapper)
   await flushPromises()
-  expect(dialog().text()).toContain('Failed')
+  expect(dialog().text()).toContain('Plugin execution failed')
   expect(dialog().get('[role="alert"]').text()).toContain('Provider unavailable')
   expect(wrapper.findComponent(PluginResultsModal).props('results')).toEqual([
     { type: 'data', data: { query: 'owl' } },

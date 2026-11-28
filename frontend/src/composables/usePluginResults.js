@@ -6,7 +6,6 @@ export function usePluginResults(result) {
 
   return {
     statusMessages: byType('status'),
-    completionMessages: byType('complete'),
     errorMessages: byType('error'),
     dataResults: byType('data'),
   }

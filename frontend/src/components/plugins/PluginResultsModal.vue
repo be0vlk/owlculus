@@ -20,15 +20,6 @@
           </div>
         </div>
 
-        <v-chip
-          v-if="executionStatus"
-          :color="getStatusColor(executionStatus)"
-          :prepend-icon="getStatusIcon(executionStatus)"
-          variant="tonal"
-        >
-          {{ getStatusText(executionStatus) }}
-        </v-chip>
-
         <div class="d-flex ga-2">
           <v-btn
             v-if="cancellable"
@@ -145,13 +136,7 @@ import { computed } from 'vue'
 import { useDisplay } from 'vuetify'
 import PluginResult from '@/components/plugins/PluginResult.vue'
 import { formatDate } from '@/composables/dateUtils.js'
-import {
-  formatParameterName,
-  getPluginDisplayName,
-  getStatusColor,
-  getStatusIcon,
-  getStatusText,
-} from '@/utils/huntDisplayUtils'
+import { formatParameterName, getPluginDisplayName } from '@/utils/huntDisplayUtils'
 
 const props = defineProps({
   executionStatus: { type: String, default: null },

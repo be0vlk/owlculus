@@ -162,53 +162,14 @@
     </div>
 
     <template v-for="(item, index) in result" :key="`message-${index}`">
-      <v-alert v-if="item.type === 'complete'" class="mb-4" type="success" variant="tonal">
-        <template #title>
-          <div class="d-flex align-center">
-            <v-icon icon="mdi-check-circle" class="mr-2" />
-            Scan Complete
-          </div>
-        </template>
-        <div class="text-body-large mb-2">{{ item.data.message }}</div>
-
-        <div v-if="item.data.summary" class="d-flex flex-wrap ga-2">
-          <v-chip size="small" color="primary" variant="text">
-            <v-icon icon="mdi-web" size="small" class="mr-1" />
-            {{ item.data.summary.total_platforms }} platforms
-          </v-chip>
-          <v-chip size="small" color="success" variant="text">
-            <v-icon icon="mdi-check" size="small" class="mr-1" />
-            {{ item.data.summary.accounts_found }} found
-          </v-chip>
-          <v-chip
-            v-if="item.data.summary.rate_limited > 0"
-            color="warning"
-            size="small"
-            variant="text"
-          >
-            <v-icon icon="mdi-clock-alert" size="small" class="mr-1" />
-            {{ item.data.summary.rate_limited }} rate limited
-          </v-chip>
-          <v-chip v-if="item.data.summary.errors > 0" color="error" size="small" variant="text">
-            <v-icon icon="mdi-alert" size="small" class="mr-1" />
-            {{ item.data.summary.errors }} errors
-          </v-chip>
-        </div>
-
-        <div v-if="item.data.timestamp" class="text-body-small mt-2">
-          Completed at {{ formatDate(new Date(item.data.timestamp * 1000).toISOString()) }} UTC
-        </div>
-      </v-alert>
-
-      <v-alert v-else-if="item.type === 'error'" prominent type="error" variant="tonal">
-        <template #title>
-          <div class="d-flex align-center">
-            <v-icon icon="mdi-alert-circle" class="mr-2" />
-            Scan Error
-          </div>
-        </template>
-        <div class="text-body-large">{{ item.data.message }}</div>
-      </v-alert>
+      <v-alert
+        v-if="item.type === 'error'"
+        prominent
+        type="error"
+        variant="tonal"
+        title="Scan Error"
+        :text="item.data.message"
+      />
     </template>
 
     <NoResultsCard v-if="!result.length" />
@@ -218,7 +179,6 @@
 <script setup>
 import { copyToClipboard } from '@/utils/clipboard'
 import { computed, toRef } from 'vue'
-import { formatDate } from '@/composables/dateUtils'
 import { usePluginResults } from '@/composables/usePluginResults'
 import PluginStatusAlert from './PluginStatusAlert.vue'
 import NoResultsCard from './NoResultsCard.vue'
