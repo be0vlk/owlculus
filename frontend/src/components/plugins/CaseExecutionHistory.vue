@@ -29,7 +29,9 @@
     <v-table v-if="rows.length" density="comfortable" class="history-table">
       <template #default>
         <caption class="text-left text-body-small pa-2">
-          Plugin and hunt executions
+          {{
+            allowHunts ? 'Plugin and hunt executions' : 'Plugin executions'
+          }}
         </caption>
         <thead>
           <tr>
