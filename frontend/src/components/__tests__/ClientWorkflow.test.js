@@ -111,9 +111,9 @@ it('opens, edits and deletes a client from its right-click menu', async () => {
   const event = rightClick(clientCell('Globex'))
   await flushPromises()
   expect(event.defaultPrevented).toBe(true)
-  expect(menuItems()).toEqual(['Open', 'Edit', 'Delete'])
+  expect(menuItems()).toEqual(['Edit', 'Delete'])
   expect(openDialog()).toBeNull()
-  await pickMenuItem('Open')
+  await pickMenuItem('Edit')
   expect(openDialog().textContent).toContain('Edit Client')
   expect(openDialog().querySelector('input').value).toBe('Globex')
   const closeDialog = async () => {

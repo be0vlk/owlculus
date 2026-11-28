@@ -1,39 +1,27 @@
 <template>
   <BaseDashboard title="Clients">
+    <template #header-actions>
+      <div class="d-flex align-center ga-2">
+        <v-btn color="white" variant="flat" prepend-icon="mdi-plus" @click="openClientModal()">
+          Add Client
+        </v-btn>
+        <v-btn
+          aria-label="Refresh client list"
+          color="white"
+          variant="text"
+          prepend-icon="mdi-refresh"
+          :loading="loading"
+          @click="loadData"
+        >
+          Refresh
+        </v-btn>
+      </div>
+    </template>
+
     <v-alert v-if="error" type="error" variant="tonal" class="mb-6" role="alert">
       {{ error }}
     </v-alert>
     <v-card variant="outlined">
-      <v-card-title class="operations-heading d-flex flex-wrap ga-3 align-center pa-4 bg-surface">
-        <v-icon class="me-3" color="primary" icon="mdi-account-group" size="large" />
-        <div class="flex-grow-1">
-          <h2 class="text-title-large font-weight-bold">Client Management</h2>
-          <div class="text-body-medium text-medium-emphasis">
-            Manage client accounts and information
-          </div>
-        </div>
-        <div class="d-flex align-center ga-2">
-          <v-btn size="small" color="primary" prepend-icon="mdi-plus" @click="openClientModal()">
-            Add Client
-          </v-btn>
-          <v-tooltip location="bottom" text="Refresh client list">
-            <template #activator="{ props }">
-              <v-btn
-                size="small"
-                :loading="loading"
-                icon="mdi-refresh"
-                v-bind="props"
-                variant="outlined"
-                aria-label="Refresh client list"
-                @click="loadData"
-              />
-            </template>
-          </v-tooltip>
-        </div>
-      </v-card-title>
-
-      <v-divider />
-
       <v-card-text class="pa-4">
         <v-row class="mb-0 align-center">
           <v-col cols="12" md="8" />
@@ -201,7 +189,6 @@ const handleRowDoubleClick = (event, { item }) => {
 
 const contextMenu = useContextMenu()
 const rowItems = (client) => [
-  { title: 'Open', icon: 'mdi-open-in-app', action: () => openClientModal(client) },
   { title: 'Edit', icon: 'mdi-pencil', action: () => openClientModal(client) },
   { title: 'Delete', icon: 'mdi-delete', action: () => handleDelete(client) },
 ]

@@ -169,7 +169,7 @@ const navigationSections = computed(() => {
   }
 
   items.push({
-    name: 'Strixy (WIP)',
+    name: 'Strixy',
     href: activeCase.activeCaseId ? `/case/${activeCase.activeCaseId}/strixy` : '/strixy',
     icon: 'mdi-robot',
   })
@@ -189,7 +189,7 @@ const navigationSections = computed(() => {
 })
 
 const settingsItem = computed(() => {
-  if (!authStore.isInitialized || authStore.requiresAdmin()) return null
+  if (!authStore.isInitialized) return null
   return { name: 'Settings', href: '/settings', icon: 'mdi-cog-outline' }
 })
 

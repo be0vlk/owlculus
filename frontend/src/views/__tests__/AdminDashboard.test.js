@@ -139,7 +139,7 @@ describe('routed Admin workspaces', () => {
     const wrapper = await mountDashboard('/admin?source=bookmark')
     expect(panel(wrapper, 'users').isVisible()).toBe(true)
     expect(wrapper.get('header').text()).toContain('3 users')
-    expect(wrapper.get('header').text()).toContain('1 pending invites')
+    expect(wrapper.get('header').text()).toContain('1 pending invite')
     for (const [label, tab] of [
       ['Invites', 'invites'],
       ['API keys', 'keys'],

@@ -172,8 +172,8 @@ it.each(['running', 'completed'])(
     await store.getCaseExecutions(1)
     await flushPromises()
     const cards = wrapper.findAllComponents({ name: 'HuntProgressCard' })
-    expect(cards).toHaveLength(1)
-    expect(cards[0].props('execution')).toMatchObject(latest)
+    expect(cards).toHaveLength(status === 'running' ? 1 : 0)
+    if (status === 'running') expect(cards[0].props('execution')).toMatchObject(latest)
     if (status === 'completed') {
       expect(wrapper.findComponent({ name: 'HuntExecutionHistory' }).props('executions')).toEqual([
         expect.objectContaining({
@@ -496,9 +496,9 @@ it.each(['pending', 'completed'])(
         hunt: expect.objectContaining({ display_name: 'Domain Lookup', category: 'domain' }),
       }),
     ])
-    expect(wrapper.findComponent({ name: 'HuntProgressCard' }).props('execution').status).toBe(
-      status,
-    )
+    const card = wrapper.findComponent({ name: 'HuntProgressCard' })
+    expect(card.exists()).toBe(status === 'pending')
+    if (card.exists()) expect(card.props('execution').status).toBe(status)
     failDetail(new Error('offline'))
     await flushPromises()
     expect(wrapper.text()).toContain('retrying')
@@ -513,10 +513,8 @@ it.each(['pending', 'completed'])(
     huntService.getExecution.mockResolvedValue(final)
     await vi.advanceTimersByTimeAsync(1000)
     await flushPromises()
-    expect(wrapper.findComponent({ name: 'HuntProgressCard' }).props('execution')).toMatchObject(
-      final,
-    )
-    expect(useHuntStore().executionHistory).toHaveLength(1)
+    expect(wrapper.findComponent({ name: 'HuntProgressCard' }).exists()).toBe(false)
+    expect(useHuntStore().executionHistory).toEqual([expect.objectContaining(final)])
     expect(huntService.executeHunt).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).not.toContain('retrying')
     wrapper.unmount()
@@ -595,7 +593,7 @@ it('shares dashboard cancellation pending and failure feedback and continues obs
   huntService.getExecution.mockResolvedValue(terminal)
   await vi.advanceTimersByTimeAsync(1000)
   await flushPromises()
-  expect(card().props('execution')).toMatchObject(terminal)
+  expect(card().exists()).toBe(false)
   expect(wrapper.findComponent({ name: 'HuntExecutionHistory' }).props('executions')).toEqual([
     expect.objectContaining(terminal),
   ])

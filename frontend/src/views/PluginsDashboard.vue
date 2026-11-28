@@ -1,5 +1,18 @@
 <template>
   <BaseDashboard :error="error" :loading="loading" title="Plugins">
+    <template #header-actions>
+      <v-btn
+        aria-label="Refresh plugins"
+        color="white"
+        variant="text"
+        prepend-icon="mdi-refresh"
+        :loading="loading"
+        @click="loadPlugins"
+      >
+        Refresh
+      </v-btn>
+    </template>
+
     <template #loading>
       <v-card variant="outlined">
         <v-card-title class="d-flex flex-wrap ga-2 align-center pa-4 bg-surface text-wrap">
@@ -16,33 +29,6 @@
     </template>
 
     <v-card variant="outlined">
-      <v-card-title class="d-flex flex-wrap ga-2 align-center pa-4 bg-surface text-wrap">
-        <v-icon class="me-3" color="primary" icon="mdi-tools" size="large" />
-        <div class="flex-grow-1">
-          <div class="text-title-large font-weight-bold">Plugin Management</div>
-          <div class="text-body-medium text-medium-emphasis">
-            Execute OSINT plugins and analyze results
-          </div>
-        </div>
-        <div class="d-flex align-center ga-2">
-          <v-tooltip location="bottom" text="Refresh plugins list">
-            <template #activator="{ props }">
-              <v-btn
-                size="small"
-                :loading="loading"
-                icon="mdi-refresh"
-                aria-label="Refresh plugins"
-                v-bind="props"
-                variant="outlined"
-                @click="loadPlugins"
-              />
-            </template>
-          </v-tooltip>
-        </div>
-      </v-card-title>
-
-      <v-divider />
-
       <v-tabs v-model="pageTab" align-tabs="start" class="border-b" color="primary">
         <v-tab value="plugins">
           <v-icon class="me-2" icon="mdi-puzzle" />
@@ -208,12 +194,13 @@
             <div v-else class="text-center pa-12">
               <v-icon class="mb-4" color="grey-lighten-1" icon="mdi-puzzle-outline" size="64" />
               <h3 class="text-title-large font-weight-medium mb-2">No plugins available</h3>
-              <p class="text-body-medium text-medium-emphasis mb-4">
-                Try selecting a different category or check your plugin configuration.
+              <p class="text-body-medium text-medium-emphasis">
+                {{
+                  selectedTab === 'all'
+                    ? 'Check your plugin configuration.'
+                    : 'Try a different category or check your plugin configuration.'
+                }}
               </p>
-              <v-btn color="primary" prepend-icon="mdi-refresh" @click="loadPlugins">
-                Refresh Plugins
-              </v-btn>
             </div>
           </v-card-text>
         </v-tabs-window-item>
@@ -225,9 +212,6 @@
               :case-id="activeCase.activeCaseId"
               :execution-id="acceptedExecutionId"
             />
-            <div v-else class="text-center pa-12 text-medium-emphasis">
-              Select a case to see its plugin runs
-            </div>
           </div>
         </v-tabs-window-item>
       </v-tabs-window>

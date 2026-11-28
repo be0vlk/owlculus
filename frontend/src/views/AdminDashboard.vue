@@ -13,10 +13,16 @@
         </div>
         <v-spacer />
         <p class="text-body-medium text-medium-emphasis mb-0" aria-live="polite">
-          <span>{{ userCount === null ? 'Users unavailable' : `${userCount} users` }}</span>
+          <span>{{
+            userCount === null
+              ? 'Users unavailable'
+              : `${userCount} ${userCount === 1 ? 'user' : 'users'}`
+          }}</span>
           <span aria-hidden="true" class="mx-3">·</span>
           <span>{{
-            inviteCount === null ? 'Pending invites unavailable' : `${inviteCount} pending invites`
+            inviteCount === null
+              ? 'Pending invites unavailable'
+              : `${inviteCount} pending ${inviteCount === 1 ? 'invite' : 'invites'}`
           }}</span>
         </p>
       </header>

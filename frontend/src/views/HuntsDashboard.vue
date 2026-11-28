@@ -8,7 +8,6 @@
           prepend-icon="mdi-refresh"
           @click="loadData"
           :loading="loading"
-          :disabled="!caseId"
         >
           Refresh
         </v-btn>
@@ -24,8 +23,7 @@
     <v-alert v-if="error || huntStore.error" type="error" role="alert" class="mb-4">
       {{ error || huntStore.error }}
     </v-alert>
-    <v-alert v-if="!caseId" type="info">Resolve an accessible case to use Hunts.</v-alert>
-    <v-card v-else variant="outlined">
+    <v-card v-if="caseId" variant="outlined">
       <v-tabs v-model="activeTab" bg-color="surface" class="px-4">
         <v-tab value="catalog" prepend-icon="mdi-view-grid">
           Available Hunts
@@ -89,35 +87,7 @@
               </v-row>
             </div>
 
-            <div v-if="huntStore.completedExecutions.length > 0" class="mt-6">
-              <div class="text-title-large mb-4">Recently Completed</div>
-              <v-row density="compact">
-                <v-col
-                  v-for="execution in huntStore.completedExecutions.slice(0, 6)"
-                  :key="`completed-${execution.id}`"
-                  cols="12"
-                  sm="6"
-                  md="6"
-                  lg="4"
-                  xl="3"
-                  class="d-flex"
-                >
-                  <HuntProgressCard
-                    :execution="execution"
-                    @view-details="handleViewExecutionDetails"
-                    class="flex-grow-1"
-                  />
-                </v-col>
-              </v-row>
-            </div>
-
-            <div
-              v-if="
-                huntStore.runningExecutions.length === 0 &&
-                huntStore.completedExecutions.length === 0
-              "
-              class="text-center pa-8"
-            >
+            <div v-if="huntStore.runningExecutions.length === 0" class="text-center pa-8">
               <v-icon icon="mdi-play-circle-outline" size="64" color="grey" class="mb-4" />
               <div class="text-title-large mb-2">No Active Executions</div>
               <div class="text-body-medium text-medium-emphasis mb-4">
