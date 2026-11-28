@@ -58,7 +58,9 @@ export function useBulkTaskActions(displayedTasks) {
   // A sentinel makes unassignment an explicit choice, distinct from an untouched field.
   const assigneeOptions = computed(() => [
     { value: 'unassigned', title: 'Unassigned' },
-    ...users.value.map((user) => ({ value: user.id, title: user.username })),
+    ...[...users.value]
+      .sort((a, b) => a.username.localeCompare(b.username))
+      .map((user) => ({ value: user.id, title: user.username })),
   ])
   const canSubmit = computed(
     () =>

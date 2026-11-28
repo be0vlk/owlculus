@@ -28,7 +28,7 @@
 
           <v-select
             v-model="formData.client_id"
-            :items="clients"
+            :items="clientItems"
             item-title="name"
             item-value="id"
             label="Client"
@@ -113,6 +113,13 @@ const emit = defineEmits(['close', 'created'])
 
 const authStore = useAuthStore()
 const clients = ref([])
+const clientItems = computed(() => {
+  const personal = clients.value.find((client) => client.name === 'Personal')
+  const rest = clients.value
+    .filter((client) => client !== personal)
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return personal ? [personal, ...(rest.length ? [{ type: 'divider' }] : []), ...rest] : rest
+})
 const allUsers = ref([])
 const selectedUsers = ref([])
 const strixy = computed(() => allUsers.value.find(isStrixy))

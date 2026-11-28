@@ -132,11 +132,13 @@ const selectedTemplate = ref('')
 const dialogOpen = defineModel({ type: Boolean, default: false })
 
 const templateOptions = computed(() => {
-  return Object.keys(templates.value).map((key) => ({
-    value: key,
-    name: templates.value[key].name,
-    description: templates.value[key].description,
-  }))
+  return Object.keys(templates.value)
+    .map((key) => ({
+      value: key,
+      name: templates.value[key].name,
+      description: templates.value[key].description,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 })
 
 const selectedTemplateData = computed(() => {

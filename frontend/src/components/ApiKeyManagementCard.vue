@@ -232,12 +232,12 @@ import { notifyError } from '@/utils/toast'
 const emit = defineEmits(['confirmDelete'])
 
 const PROVIDERS = [
-  { text: 'OpenAI', value: 'openai', icon: 'mdi-robot' },
   { text: 'Anthropic', value: 'anthropic', icon: 'mdi-robot' },
+  { text: 'OpenAI', value: 'openai', icon: 'mdi-robot' },
   { text: 'OpenAI-compatible', value: 'openai_compatible', icon: 'mdi-robot' },
   { text: 'OpenRouter', value: 'openrouter', icon: 'mdi-robot' },
-  { text: 'Security Trails', value: 'securitytrails', icon: 'mdi-magnify-scan' },
   { text: 'People Data Labs', value: 'people_data_labs', icon: 'mdi-account-group' },
+  { text: 'Security Trails', value: 'securitytrails', icon: 'mdi-magnify-scan' },
   { text: 'Shodan', value: 'shodan', icon: 'mdi-radar' },
   { text: 'VirusTotal', value: 'virustotal', icon: 'mdi-shield-bug' },
   { text: 'Custom', value: 'custom', icon: 'mdi-plus' },

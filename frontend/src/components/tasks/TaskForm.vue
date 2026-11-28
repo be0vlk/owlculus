@@ -121,14 +121,16 @@ const formData = ref({
   custom_fields: props.task?.custom_fields || {},
 })
 
-const templates = computed(() => taskStore.templates)
+const templates = computed(() =>
+  [...taskStore.templates].sort((a, b) => a.display_name.localeCompare(b.display_name)),
+)
 const customFields = ref([])
 
 const filteredUsers = computed(() => {
   if (!formData.value.case_id) return []
 
   const selectedCase = activeCase.accessibleCases.find((c) => c.id === formData.value.case_id)
-  return selectedCase?.users || []
+  return [...(selectedCase?.users || [])].sort((a, b) => a.username.localeCompare(b.username))
 })
 
 watch(

@@ -147,6 +147,27 @@ describe('NewCaseModal', () => {
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
+  it('lists clients alphabetically with Personal first, then a divider', async () => {
+    mocks.getClients.mockResolvedValue([
+      { id: 1, name: 'Zeta' },
+      { id: 2, name: 'Personal' },
+      { id: 3, name: 'Acme' },
+    ])
+    const wrapper = mount(NewCaseModal, { props: { isOpen: true }, global })
+    await flushPromises()
+
+    const items = wrapper
+      .findAllComponents(SelectStub)
+      .find((select) => select.props('label') === 'Client')
+      .props('items')
+    expect(items.map((item) => item.name ?? item.type)).toEqual([
+      'Personal',
+      'divider',
+      'Acme',
+      'Zeta',
+    ])
+  })
+
   it('hides Strixy from the picker and assigns it only when the switch is on', async () => {
     mocks.getUsers.mockResolvedValue([
       { id: 9, email: 'analyst@example.org', username: 'analyst', role: 'Analyst' },

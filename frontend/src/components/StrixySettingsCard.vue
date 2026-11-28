@@ -173,7 +173,9 @@ const keyHint = computed(() => {
   return isCompatible.value ? 'Optional' : 'Needed for Strixy to run'
 })
 const providerItems = computed(() =>
-  Object.entries(providers.value).map(([value, { name }]) => ({ value, title: name })),
+  Object.entries(providers.value)
+    .map(([value, { name }]) => ({ value, title: name }))
+    .sort((a, b) => a.title.localeCompare(b.title)),
 )
 const modelItems = computed(() => models.value.map((m) => ({ title: m.name, value: m.id })))
 const selectedModel = computed(() => models.value.find((m) => m.id === form.model))
