@@ -196,20 +196,23 @@ const sortedTemplates = computed(() =>
 const getFieldCount = (template) => template.definition_json?.fields?.length || 0
 
 const contextMenu = useContextMenu()
-const rowItems = (template) => [
-  {
-    title: 'Edit',
-    icon: 'mdi-pencil',
-    disabled: saving.value || deleting.value,
-    action: () => openDialog(template),
-  },
-  {
-    title: 'Delete',
-    icon: 'mdi-delete',
-    disabled: saving.value || deleting.value,
-    action: () => handleDeleteTemplate(template),
-  },
-]
+const rowItems = (template) => {
+  const busy = saving.value || deleting.value
+  return [
+    {
+      title: 'Edit',
+      icon: 'mdi-pencil',
+      disabled: busy,
+      action: () => openDialog(template),
+    },
+    {
+      title: 'Delete',
+      icon: 'mdi-delete',
+      disabled: busy,
+      action: () => handleDeleteTemplate(template),
+    },
+  ]
+}
 
 const notify = (text, color) => emit('notification', { text, color })
 

@@ -281,20 +281,23 @@ const suggestName = (value) => {
 }
 
 const contextMenu = useContextMenu()
-const rowItems = (apiKey) => [
-  {
-    title: 'Edit',
-    icon: 'mdi-pencil',
-    disabled: saving.value || deleting.value,
-    action: () => openDialog(apiKey),
-  },
-  {
-    title: 'Delete',
-    icon: 'mdi-delete',
-    disabled: saving.value || deleting.value,
-    action: () => handleDeleteApiKey(apiKey),
-  },
-]
+const rowItems = (apiKey) => {
+  const busy = saving.value || deleting.value
+  return [
+    {
+      title: 'Edit',
+      icon: 'mdi-pencil',
+      disabled: busy,
+      action: () => openDialog(apiKey),
+    },
+    {
+      title: 'Delete',
+      icon: 'mdi-delete',
+      disabled: busy,
+      action: () => handleDeleteApiKey(apiKey),
+    },
+  ]
+}
 
 const loadApiKeys = async () => {
   loading.value = true

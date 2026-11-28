@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { menuItems, mountWithVuetify, rightClick } from './helpers/vuetify'
+import { menuItems, mountWithVuetify, pickMenuItem, rightClick } from './helpers/vuetify'
 import ClientModal from '../ClientModal.vue'
 import ContextMenuHost from '../ContextMenuHost.vue'
 import ClientsDashboard from '@/views/ClientsDashboard.vue'
@@ -104,12 +104,6 @@ async function mountClients() {
 }
 const clientCell = (name) =>
   [...document.querySelectorAll('tbody td')].find((cell) => cell.textContent.trim() === name)
-async function pick(label) {
-  ;[...document.querySelectorAll('.v-overlay--active .v-list-item')]
-    .find((item) => item.textContent.trim() === label)
-    .click()
-  await flushPromises()
-}
 const openDialog = () => document.querySelector('[role="dialog"][aria-label="Edit Client"]')
 
 it('opens, edits and deletes a client from its right-click menu', async () => {
@@ -119,21 +113,34 @@ it('opens, edits and deletes a client from its right-click menu', async () => {
   expect(event.defaultPrevented).toBe(true)
   expect(menuItems()).toEqual(['Open', 'Edit', 'Delete'])
   expect(openDialog()).toBeNull()
-  await pick('Open')
+  await pickMenuItem('Open')
   expect(openDialog().textContent).toContain('Edit Client')
   expect(openDialog().querySelector('input').value).toBe('Globex')
+  const closeDialog = async () => {
+    ;[...openDialog().querySelectorAll('button')]
+      .find((b) => b.textContent.trim() === 'Cancel')
+      .click()
+    await flushPromises()
+  }
+  await closeDialog()
+
+  rightClick(clientCell('Acme'))
+  await flushPromises()
+  await pickMenuItem('Edit')
+  expect(openDialog().querySelector('input').value).toBe('Acme')
+  await closeDialog()
 
   const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
   rightClick(clientCell('Acme'))
   await flushPromises()
-  await pick('Delete')
+  await pickMenuItem('Delete')
   expect(confirm).toHaveBeenCalledWith('Are you sure you want to delete Acme?')
   expect(clientService.deleteClient).not.toHaveBeenCalled()
 
   confirm.mockReturnValueOnce(true)
   rightClick(clientCell('Acme'))
   await flushPromises()
-  await pick('Delete')
+  await pickMenuItem('Delete')
   expect(clientService.deleteClient).toHaveBeenCalledWith(1)
   expect(clientCell('Acme')).toBeUndefined()
 })

@@ -3,7 +3,12 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { menuItems, mountWithVuetify, rightClick } from '@/components/__tests__/helpers/vuetify'
+import {
+  menuItems,
+  mountWithVuetify,
+  pickMenuItem,
+  rightClick,
+} from '@/components/__tests__/helpers/vuetify'
 import ContextMenuHost from '@/components/ContextMenuHost.vue'
 import { createAppRouter } from '@/router'
 import { useAuthStore } from '@/stores/auth'
@@ -112,12 +117,6 @@ async function rowMenu(content, text) {
   const event = rightClick(rowOf(content, text).find('td'))
   await flushPromises()
   return event
-}
-async function pick(label) {
-  ;[...document.querySelectorAll('.v-overlay--active .v-list-item')]
-    .find((item) => item.textContent.trim() === label)
-    .click()
-  await flushPromises()
 }
 function input(wrapper, label) {
   const element = wrapper.findAll('label[for]').find((item) => item.text() === label)
@@ -309,12 +308,16 @@ describe('routed Admin workspaces', () => {
     const content = panel(wrapper, 'users')
     await rowMenu(content, 'Ben@')
     expect(menuItems()).toEqual(['Edit Ben', 'Reset password for Ben', 'Delete Ben'])
-    await pick('Edit Ben')
-    expect(document.querySelector('[role="dialog"]').textContent).toContain('Edit User')
+    await pickMenuItem('Edit Ben')
+    expect(document.querySelector('[role="dialog"][aria-label="Edit User"]')).not.toBeNull()
+
+    await rowMenu(content, 'Ben@')
+    await pickMenuItem('Reset password for Ben')
+    expect(document.body.textContent).toContain('Reset Password')
     expect(adapter.mock.calls.every(([config]) => config.method === 'get')).toBe(true)
 
     await rowMenu(content, 'Ben@')
-    await pick('Delete Ben')
+    await pickMenuItem('Delete Ben')
     const dialog = new DOMWrapper(
       document.querySelector('[role="dialog"][aria-label="Confirm Deletion"]'),
     )
@@ -330,12 +333,16 @@ describe('routed Admin workspaces', () => {
 
     await rowMenu(content, 'Admin')
     expect(menuItems()).toEqual(['Copy invite link', 'Delete invite'])
-    await pick('Copy invite link')
+    await pickMenuItem('Copy invite link')
     expect(writeText).toHaveBeenCalledOnce()
     expect(document.body.textContent).toContain('Invite link copied to clipboard!')
 
     await rowMenu(content, 'Investigator')
     expect(menuItems()).toEqual(['Delete invite'])
+    await pickMenuItem('Delete invite')
+    expect(
+      document.querySelector('[role="dialog"][aria-label="Confirm Deletion"]').textContent,
+    ).toContain('delete this Investigator invite')
     expect((await rowMenu(content, 'Analyst')).defaultPrevented).toBe(false)
     expect(rightClick(content.get('thead th')).defaultPrevented).toBe(false)
   })

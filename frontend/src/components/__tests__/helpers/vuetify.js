@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -57,6 +57,13 @@ export function menuItems() {
   return [...document.querySelectorAll('.v-overlay--active .v-list-item')].map((el) =>
     el.textContent.trim(),
   )
+}
+
+export async function pickMenuItem(label) {
+  ;[...document.querySelectorAll('.v-overlay--active .v-list-item')]
+    .find((el) => el.textContent.trim() === label)
+    .click()
+  await flushPromises()
 }
 
 export function tickedItems() {

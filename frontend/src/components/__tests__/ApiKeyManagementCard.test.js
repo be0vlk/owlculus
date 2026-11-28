@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
-import { menuItems, mountWithVuetify, rightClick } from './helpers/vuetify'
+import { menuItems, mountWithVuetify, pickMenuItem, rightClick } from './helpers/vuetify'
 import ContextMenuHost from '../ContextMenuHost.vue'
 import ApiKeyManagementCard from '../ApiKeyManagementCard.vue'
 import api from '@/services/api'
@@ -113,22 +113,16 @@ it('edits and deletes a key from its right-click menu', async () => {
   )
   await flushPromises()
   const card = wrapper.findComponent(ApiKeyManagementCard)
-  const pick = async (label) => {
-    ;[...document.querySelectorAll('.v-overlay--active .v-list-item')]
-      .find((item) => item.textContent.trim() === label)
-      .click()
-    await flushPromises()
-  }
   expect(rightClick(wrapper.get('thead th')).defaultPrevented).toBe(false)
   expect(rightClick(wrapper.get('tbody td')).defaultPrevented).toBe(true)
   await flushPromises()
   expect(menuItems()).toEqual(['Edit', 'Delete'])
-  await pick('Edit')
+  await pickMenuItem('Edit')
   expect(dialog().text()).toContain('Edit API Key - Shodan')
 
   rightClick(wrapper.get('tbody td'))
   await flushPromises()
-  await pick('Delete')
+  await pickMenuItem('Delete')
   api.delete.mockResolvedValue({})
   await card.emitted('confirmDelete')[0][0].onConfirm()
   expect(api.delete).toHaveBeenCalledWith('/api/admin/configuration/api-keys/shodan')

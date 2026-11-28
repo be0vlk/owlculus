@@ -7,7 +7,12 @@ import * as directives from 'vuetify/directives'
 
 import EntityDataTable from '../EntityDataTable.vue'
 import ContextMenuHost from '@/components/ContextMenuHost.vue'
-import { menuItems, mountWithVuetify, rightClick } from '@/components/__tests__/helpers/vuetify'
+import {
+  menuItems,
+  mountWithVuetify,
+  pickMenuItem,
+  rightClick,
+} from '@/components/__tests__/helpers/vuetify'
 import { downloadBlob } from '@/utils/download'
 import { entityService } from '@/services/entity'
 
@@ -412,13 +417,6 @@ async function selectEntity(first) {
 }
 
 const isSelected = (first) => entityRow(first).querySelector('input[type="checkbox"]').checked
-
-async function pickMenuItem(label) {
-  ;[...document.querySelectorAll('.v-overlay--active .v-list-item')]
-    .find((el) => el.textContent.trim() === label)
-    .click()
-  await flushPromises()
-}
 
 async function confirmDialog(label) {
   const dialog = document.querySelector('[role="dialog"][aria-label="Confirm Deletion"]')

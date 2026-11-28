@@ -7,7 +7,7 @@ import { evidenceService } from '@/services/evidence'
 import EvidenceList from '../EvidenceList.vue'
 import ContextMenuHost from '../ContextMenuHost.vue'
 import { copyToClipboard } from '@/utils/clipboard'
-import { menuItems, mountWithVuetify, rightClick } from './helpers/vuetify'
+import { menuItems, mountWithVuetify, pickMenuItem, rightClick } from './helpers/vuetify'
 
 vi.mock('@/services/evidence', () => ({
   evidenceService: { deleteEvidence: vi.fn(), deleteFolder: vi.fn(), updateEvidence: vi.fn() },
@@ -196,13 +196,6 @@ async function rightClickEvidence(list, title) {
   const event = rightClick(evidenceRow(list, title).get('.tree-item-title'))
   await flushPromises()
   return event
-}
-
-async function pickMenuItem(label) {
-  ;[...document.querySelectorAll('.v-overlay--active .v-list-item')]
-    .find((el) => el.textContent.trim() === label)
-    .click()
-  await flushPromises()
 }
 
 describe('Evidence right-click menu', () => {

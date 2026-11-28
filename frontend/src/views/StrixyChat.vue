@@ -291,7 +291,6 @@ const changingConversation = ref(false)
 const historyOpen = ref(false)
 const historyLoading = ref(false)
 const sharingOpen = ref(false)
-const contextMenu = useContextMenu()
 const shareThroughId = ref(null)
 const reviewIndex = ref(null)
 const exportError = ref(false)
@@ -339,6 +338,7 @@ const shareableMessages = computed(() =>
 const shareThroughMessage = computed(() =>
   shareableMessages.value.find((message) => message.id === shareThroughId.value),
 )
+const contextMenu = useContextMenu()
 const conversationItems = computed(() =>
   conversationId.value && !sharedSnapshot.value
     ? [

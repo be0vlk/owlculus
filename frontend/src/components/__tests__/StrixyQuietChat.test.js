@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { menuItems, mountWithVuetify, rightClick } from './helpers/vuetify'
+import { menuItems, mountWithVuetify, pickMenuItem, rightClick } from './helpers/vuetify'
 import ContextMenuHost from '../ContextMenuHost.vue'
 import StrixyChat from '@/views/StrixyChat.vue'
 import { useActiveCaseStore } from '@/stores/activeCase'
@@ -180,8 +180,7 @@ it('mirrors the conversation and message kebabs on right-click', async () => {
   expect(await openKebab('Actions for answer')).toEqual(['Share through here'])
   expect((await headerMenu(answer.get('.message-heading'))).defaultPrevented).toBe(true)
   expect(menuItems()).toEqual(['Share through here'])
-  ;[...document.querySelectorAll('.v-overlay--active .v-list-item')][0].click()
-  await flushPromises()
+  await pickMenuItem('Share through here')
   expect(document.querySelector('[role="dialog"]')).not.toBeNull()
   expect((await headerMenu(answer.get('.message-content p'))).defaultPrevented).toBe(false)
 
