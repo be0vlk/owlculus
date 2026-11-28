@@ -147,8 +147,7 @@
       v-for="(item, index) in completionMessages"
       :key="`complete-${index}`"
       type="complete"
-      :message="'Subdomain enumeration completed successfully'"
-      plugin-name="Subdomain Enumeration"
+      :message="'Subdomain enumeration complete'"
     />
 
     <PluginStatusAlert
