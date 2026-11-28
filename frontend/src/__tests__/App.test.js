@@ -34,6 +34,7 @@ describe('application authentication loading state', () => {
           VApp: LayoutStub,
           VSnackbar: LayoutStub,
           VBtn: LayoutStub,
+          ContextMenuHost: true,
           RouterView: defineComponent({
             template: '<main data-testid="route-content">Login</main>',
           }),

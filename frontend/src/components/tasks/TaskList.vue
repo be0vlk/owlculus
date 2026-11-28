@@ -151,7 +151,7 @@
           class="task-wrap"
           :class="{ selected: selected.includes(task.id) }"
         >
-          <div class="task-grid align-center px-4">
+          <div class="task-grid align-center px-4" @contextmenu="onRowMenu($event, task)">
             <div>
               <v-checkbox-btn
                 v-if="showSelect && canUpdateStatus"
@@ -250,7 +250,12 @@
               </v-list>
             </v-menu>
 
-            <v-menu :disabled="!canLead" :close-on-content-click="false">
+            <v-menu
+              :disabled="!canLead"
+              :close-on-content-click="false"
+              :model-value="dueOpenTaskId === task.id"
+              @update:model-value="dueOpenTaskId = $event ? task.id : null"
+            >
               <template #activator="{ props: menu }">
                 <component
                   :is="canLead ? 'button' : 'span'"
@@ -370,6 +375,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { useTaskPermissions } from '@/composables/useTaskPermissions'
+import { useContextMenu } from '@/composables/useContextMenu'
 import {
   TASK_PRIORITY,
   TASK_PRIORITY_ICONS,
@@ -387,6 +393,7 @@ const props = defineProps({
   tasks: { type: Array, required: true },
   loading: { type: Boolean, default: false },
   showSelect: { type: Boolean, default: false },
+  bulkItems: { type: Array, default: () => [] },
 })
 
 const selected = defineModel('selected', { type: Array, default: () => [] })
@@ -402,9 +409,12 @@ const PRIORITY_RANK = { high: 0, medium: 1, low: 2 }
 const taskStore = useTaskStore()
 const { me, members, isMember, canUpdateStatus, canLead, canDelete } = useTaskPermissions()
 
+const contextMenu = useContextMenu()
+
 const scope = ref('me')
 const search = ref('')
 const expanded = ref(null)
+const dueOpenTaskId = ref(null)
 const adding = ref(false)
 const quickAddInput = ref(null)
 const confirmDialog = ref(null)
@@ -633,6 +643,73 @@ function toggleSelect(id) {
 
 function selectAll(value) {
   selected.value = value ? selectable.value.map((task) => task.id) : []
+}
+
+function rowItems(task) {
+  const assignees = [
+    ...(isMember.value && task.assigned_to_id !== me.value?.id
+      ? [{ title: 'Assign to me', action: () => assign(task, me.value.id) }]
+      : []),
+    ...members.value.map((user) => ({
+      title: user.username,
+      active: task.assigned_to_id === user.id,
+      action: () => assign(task, user.id),
+    })),
+    { title: 'Unassign', active: !task.assigned_to_id, action: () => assign(task, null) },
+  ]
+  return [
+    { title: 'Open', icon: 'mdi-arrow-expand', action: () => (expanded.value = task.id) },
+    {
+      title: 'Status',
+      icon: 'mdi-progress-check',
+      show: canUpdateStatus.value,
+      children: TASK_STATUS_OPTIONS.map((opt) => ({
+        title: opt.title,
+        active: task.status === opt.value,
+        action: () => setStatus(task, opt.value),
+      })),
+    },
+    {
+      title: 'Priority',
+      icon: 'mdi-flag-outline',
+      show: canLead.value,
+      children: TASK_PRIORITY_OPTIONS.map((opt) => ({
+        title: opt.title,
+        active: task.priority === opt.value,
+        action: () => setField(task, { priority: opt.value }, `Priority set to ${opt.title}`),
+      })),
+    },
+    { title: 'Assign to', icon: 'mdi-account', show: canLead.value, children: assignees },
+    {
+      title: 'Due date…',
+      icon: 'mdi-calendar',
+      show: canLead.value,
+      action: () => (dueOpenTaskId.value = task.id),
+    },
+    {
+      title: 'Delete',
+      icon: 'mdi-delete-outline',
+      show: canDelete.value,
+      action: () => remove(task),
+    },
+  ]
+}
+
+function onRowMenu(event, task) {
+  const selecting = props.showSelect && canUpdateStatus.value
+  const ids = selected.value
+  if (selecting && ids.length > 1 && ids.includes(task.id)) {
+    contextMenu.open(event, props.bulkItems)
+    return
+  }
+  if (
+    contextMenu.open(event, rowItems(task)) &&
+    selecting &&
+    ids.length &&
+    !ids.includes(task.id)
+  ) {
+    selected.value = [task.id]
+  }
 }
 
 defineExpose({ visibleTasks })

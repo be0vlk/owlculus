@@ -8,7 +8,11 @@ import {
   deferred,
   dialog,
   field,
+  menuItem,
+  menuItems,
+  rightClick,
   taskRecord,
+  taskRow,
   taskWorkflow,
 } from './helpers/taskWorkflow'
 
@@ -413,4 +417,86 @@ it('drops the selection of a group when it is collapsed', async () => {
   await flushPromises()
   expect(flow.wrapper.text()).not.toContain('Tasks selected')
   expect(flow.wrapper.text()).not.toContain('Review evidence')
+})
+
+describe('Task dashboard context menu selection', () => {
+  const ROW_MENU = ['Open', 'Status', 'Priority', 'Assign to', 'Due date…', 'Delete']
+  const rowCheckbox = (wrapper, title) =>
+    wrapper.get(`[aria-label="Select ${title}"] input, input[aria-label="Select ${title}"]`)
+
+  it.each([
+    ['Bulk Assign', 'Assign…'],
+    ['Bulk Update Status', 'Change status…'],
+  ])('opens %s from the bulk menu of a selected row', async (name, item) => {
+    const flow = await dashboard()
+    rightClick(taskRow(flow.wrapper, 'Other task'))
+    await flushPromises()
+    expect(menuItems()).toEqual(['Assign…', 'Change status…'])
+    await menuItem(item)
+    expect(dialog(name).text()).toContain('2 Tasks targeted')
+    expect(flow.writes()).toEqual([])
+  })
+
+  it('gives the bulk menu when right-clicking a selected row checkbox', async () => {
+    const flow = await dashboard()
+    expect(rightClick(rowCheckbox(flow.wrapper, 'Other task')).defaultPrevented).toBe(true)
+    await flushPromises()
+    expect(menuItems()).toEqual(['Assign…', 'Change status…'])
+  })
+
+  it.each([
+    ['Investigator', true, ['Open', 'Status', 'Priority', 'Assign to', 'Due date…']],
+    ['Analyst', false, ['Open']],
+  ])('gives %s (lead: %s) the row menu their role allows', async (role, lead, items) => {
+    const flow = await taskWorkflow({ user: { id: 2, role }, lead })
+    const wrapper = flow.mount(TaskDashboard)
+    await flushPromises()
+    await button(wrapper, 'All · 2').trigger('click')
+    await flushPromises()
+    rightClick(taskRow(wrapper, 'Other task'))
+    await flushPromises()
+    expect(menuItems()).toEqual(items)
+    expect(wrapper.text()).not.toContain('Tasks selected')
+  })
+
+  it('hides bulk assign from a non-lead Investigator, as the bulk bar does', async () => {
+    const flow = await dashboard({ user: { id: 2, role: 'Investigator' } })
+    rightClick(taskRow(flow.wrapper, 'Other task'))
+    await flushPromises()
+    expect(menuItems()).toEqual(['Change status…'])
+  })
+
+  it('makes a row outside the selection the only selection, then shows its menu', async () => {
+    const flow = await dashboard()
+    await flow.wrapper.get('.select-all input[type="checkbox"]').setValue(false)
+    await rowCheckbox(flow.wrapper, 'Review evidence').setValue(true)
+    await flushPromises()
+    expect(flow.wrapper.text()).toContain('1 Tasks selected')
+    rightClick(taskRow(flow.wrapper, 'Other task'))
+    await flushPromises()
+    expect(menuItems()).toEqual(ROW_MENU)
+    expect(rowCheckbox(flow.wrapper, 'Other task').element.checked).toBe(true)
+    expect(rowCheckbox(flow.wrapper, 'Review evidence').element.checked).toBe(false)
+  })
+
+  it('gives a one-row selection the single-row menu', async () => {
+    const flow = await dashboard()
+    await flow.wrapper.get('.select-all input[type="checkbox"]').setValue(false)
+    await rowCheckbox(flow.wrapper, 'Other task').setValue(true)
+    await flushPromises()
+    rightClick(taskRow(flow.wrapper, 'Other task'))
+    await flushPromises()
+    expect(menuItems()).toEqual(ROW_MENU)
+    expect(flow.wrapper.text()).toContain('1 Tasks selected')
+  })
+
+  it('acts on the row without selecting it when nothing is selected', async () => {
+    const flow = await dashboard()
+    await flow.wrapper.get('.select-all input[type="checkbox"]').setValue(false)
+    await flushPromises()
+    rightClick(taskRow(flow.wrapper, 'Other task'))
+    await flushPromises()
+    expect(menuItems()).toEqual(ROW_MENU)
+    expect(flow.wrapper.text()).not.toContain('Tasks selected')
+  })
 })

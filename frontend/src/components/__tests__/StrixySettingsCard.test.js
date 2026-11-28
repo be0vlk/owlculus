@@ -204,7 +204,10 @@ describe('StrixySettingsCard', () => {
       await field(wrapper, 'API key').vm.$emit('update:modelValue', 'sk-new')
       await field(wrapper, 'API key').find('input').trigger('blur')
       await flushPromises()
-      expect(api.post).toHaveBeenCalledWith(modelsUrl, { provider: 'openrouter', api_key: 'sk-new' })
+      expect(api.post).toHaveBeenCalledWith(modelsUrl, {
+        provider: 'openrouter',
+        api_key: 'sk-new',
+      })
     })
 
     it('shows a list error without blocking Save', async () => {
@@ -229,11 +232,11 @@ describe('StrixySettingsCard', () => {
       await combo(wrapper).vm.$emit('update:modelValue', 'c/some')
       await flushPromises()
       expect(wrapper.get('input[type="checkbox"]').element.checked).toBe(false)
-      expect(select(wrapper, 'Reasoning effort').props('items').map((i) => i.value)).toEqual([
-        null,
-        'low',
-        'high',
-      ])
+      expect(
+        select(wrapper, 'Reasoning effort')
+          .props('items')
+          .map((i) => i.value),
+      ).toEqual([null, 'low', 'high'])
     })
 
     it('sends a typed key in the PUT and clears it afterwards', async () => {

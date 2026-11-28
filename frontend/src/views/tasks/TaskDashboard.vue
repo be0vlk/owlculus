@@ -39,6 +39,7 @@
       :loading="loading"
       :show-select="true"
       :tasks="caseTasks"
+      :bulk-items="bulkItems"
     />
 
     <v-slide-y-reverse-transition>
@@ -176,9 +177,24 @@ const {
   refresh,
 } = useBulkTaskActions(displayedTasks)
 
+const bulkItems = computed(() => [
+  {
+    title: 'Assign…',
+    icon: 'mdi-account-multiple',
+    show: canAssign.value && !pending.value,
+    action: () => openBulk('assign'),
+  },
+  {
+    title: 'Change status…',
+    icon: 'mdi-progress-check',
+    show: canUpdate.value && !pending.value,
+    action: () => openBulk('status'),
+  },
+])
+
 function openBulk(action, event) {
   bulkCaseId = context.activeCaseId
-  bulkActivator = event.currentTarget
+  bulkActivator = event?.currentTarget
   open(action)
 }
 

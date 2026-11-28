@@ -7,8 +7,12 @@ import {
   dialog,
   field,
   menuItem,
+  menuItems,
+  rightClick,
   taskRecord,
+  taskRow,
   taskWorkflow,
+  tickedItems,
 } from './helpers/taskWorkflow'
 
 async function table(options) {
@@ -278,5 +282,122 @@ describe('Task list mutation integration', () => {
     await flushPromises()
     expect(flow.wrapper.text()).toContain('Read the report')
     expect(flow.wrapper.get('a[href="/case/7/tasks/42"]').text()).toContain('Full details')
+  })
+})
+
+describe('Task row context menu', () => {
+  it.each([
+    ['Admin', false, ['Open', 'Status', 'Priority', 'Assign to', 'Due date…', 'Delete']],
+    ['Investigator', true, ['Open', 'Status', 'Priority', 'Assign to', 'Due date…']],
+    ['Investigator', false, ['Open', 'Status']],
+    ['Analyst', false, ['Open']],
+  ])('offers %s (lead: %s) only the row actions they can take', async (role, lead, items) => {
+    const flow = await table({ user: { id: 2, role }, lead })
+    const event = rightClick(taskRow(flow.wrapper, 'Review evidence'))
+    await flushPromises()
+    expect(event.defaultPrevented).toBe(true)
+    expect(menuItems()).toEqual(items)
+    expect(flow.wrapper.text()).not.toContain('Read the report')
+    expect(flow.writes()).toEqual([])
+  })
+
+  it('opens the row in place from Open', async () => {
+    const flow = await table()
+    rightClick(taskRow(flow.wrapper, 'Review evidence'))
+    await flushPromises()
+    await menuItem('Open')
+    expect(flow.wrapper.text()).toContain('Read the report')
+  })
+
+  it('ticks the current status, saves the picked one, and undoes it', async () => {
+    const flow = await table()
+    rightClick(taskRow(flow.wrapper, 'Review evidence'))
+    await flushPromises()
+    await menuItem('Status')
+    expect(tickedItems()).toEqual(['Not Started'])
+    flow.mutations.push({ data: taskRecord({ status: 'in_progress' }) })
+    await menuItem('In Progress')
+    expect(document.body.textContent).toContain('Moved “Review evidence” to In Progress')
+    flow.mutations.push({ data: taskRecord() })
+    ;[...document.querySelectorAll('.v-snackbar button')]
+      .find((item) => item.textContent.trim() === 'Undo')
+      .click()
+    await flushPromises()
+    expect(flow.writes().map((write) => write.params)).toEqual([
+      { status: 'in_progress' },
+      { status: 'not_started' },
+    ])
+    expect(flow.store.tasks[0].status).toBe('not_started')
+  })
+
+  it('sets priority and assignee from submenus that tick the current value', async () => {
+    const flow = await table()
+    rightClick(taskRow(flow.wrapper, 'Review evidence'))
+    await flushPromises()
+    await menuItem('Priority')
+    expect(tickedItems()).toEqual(['Medium'])
+    flow.mutations.push({ data: taskRecord({ priority: 'high' }) })
+    await menuItem('High')
+    expect(document.body.textContent).toContain('Priority set to High')
+
+    rightClick(taskRow(flow.wrapper, 'Review evidence'))
+    await flushPromises()
+    await menuItem('Assign to')
+    expect(tickedItems()).toEqual(['assignee'])
+    flow.mutations.push({
+      data: taskRecord({ assigned_to_id: 10, assigned_to: { id: 10, username: 'new-owner' } }),
+    })
+    await menuItem('new-owner')
+    expect(flow.writes()).toEqual([
+      { method: 'put', url: '/api/tasks/42', params: undefined, data: { priority: 'high' } },
+      { method: 'post', url: '/api/tasks/42/assign', params: { user_id: 10 }, data: null },
+    ])
+    expect(document.body.textContent).toContain('Assigned “Review evidence” to new-owner')
+  })
+
+  it('opens the row due date picker from Due date…', async () => {
+    const flow = await table()
+    rightClick(taskRow(flow.wrapper, 'Review evidence'))
+    await flushPromises()
+    await menuItem('Due date…')
+    const date = document.querySelector('.v-overlay--active input[type="date"]')
+    expect(date).not.toBeNull()
+    flow.mutations.push({ data: taskRecord({ due_date: '2026-12-01T00:00:00Z' }) })
+    date.value = '2026-12-01'
+    date.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(flow.writes()).toEqual([
+      {
+        method: 'put',
+        url: '/api/tasks/42',
+        params: undefined,
+        data: { due_date: '2026-12-01T00:00:00.000Z' },
+      },
+    ])
+  })
+
+  it('deletes through the usual confirmation', async () => {
+    const flow = await table()
+    rightClick(taskRow(flow.wrapper, 'Review evidence'))
+    await flushPromises()
+    await menuItem('Delete')
+    flow.mutations.push({ data: { message: 'Deleted' } })
+    await button(dialog('Confirm Deletion'), 'Delete').trigger('click')
+    await flushPromises()
+    expect(flow.writes()).toEqual([
+      { method: 'delete', url: '/api/tasks/42', params: undefined, data: null },
+    ])
+  })
+
+  it('keeps the browser menu in the search field and the quick-add input', async () => {
+    const flow = await table()
+    for (const target of [
+      flow.wrapper.get('[aria-label="New task title"]'),
+      flow.wrapper.get('.task-search input'),
+    ]) {
+      expect(rightClick(target).defaultPrevented).toBe(false)
+    }
+    await flushPromises()
+    expect(menuItems()).toEqual([])
   })
 })

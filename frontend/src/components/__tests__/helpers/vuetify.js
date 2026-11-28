@@ -8,6 +8,7 @@ import { defaults } from '@/plugins/vuetify'
 const wrappers = []
 
 beforeEach(() => {
+  document.elementsFromPoint ??= () => []
   vi.stubGlobal('visualViewport', new EventTarget())
   vi.stubGlobal(
     'ResizeObserver',
@@ -39,4 +40,27 @@ export function mountWithVuetify(component, options = {}) {
   })
   wrappers.push(wrapper)
   return wrapper
+}
+
+export function rightClick(target, { x = 40, y = 60 } = {}) {
+  const event = new MouseEvent('contextmenu', {
+    bubbles: true,
+    cancelable: true,
+    clientX: x,
+    clientY: y,
+  })
+  ;(target.element ?? target).dispatchEvent(event)
+  return event
+}
+
+export function menuItems() {
+  return [...document.querySelectorAll('.v-overlay--active .v-list-item')].map((el) =>
+    el.textContent.trim(),
+  )
+}
+
+export function tickedItems() {
+  return [...document.querySelectorAll('.v-overlay--active [aria-checked="true"]')].map((el) =>
+    el.textContent.trim(),
+  )
 }

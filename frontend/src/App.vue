@@ -9,6 +9,7 @@
       :error="activeCase.error"
     />
     <router-view v-else :key="workspaceKey" />
+    <ContextMenuHost />
 
     <v-snackbar
       :model-value="!!activeCase.notification"
@@ -38,6 +39,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import BaseDashboard from '@/components/BaseDashboard.vue'
 import Sidebar from '@/components/Sidebar.vue'
+import ContextMenuHost from '@/components/ContextMenuHost.vue'
 import { useActiveCaseStore } from '@/stores/activeCase'
 import { routeCaseId } from '@/utils/caseNavigation'
 import { useDarkMode } from '@/composables/useDarkMode'

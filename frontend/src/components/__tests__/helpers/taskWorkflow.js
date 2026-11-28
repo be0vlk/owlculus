@@ -7,7 +7,9 @@ import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveCaseStore } from '@/stores/activeCase'
 import { useTaskStore } from '@/stores/taskStore'
+import ContextMenuHost from '@/components/ContextMenuHost.vue'
 import { mountWithVuetify } from './vuetify'
+export { menuItems, rightClick, tickedItems } from './vuetify'
 
 const originalAdapter = api.defaults.adapter
 const stores = []
@@ -125,9 +127,9 @@ export async function taskWorkflow({ user = { id: 1, role: 'Admin' }, lead = fal
   function mount(component, props = {}) {
     return mountWithVuetify(
       {
-        components: { Subject: component },
+        components: { Subject: component, ContextMenuHost },
         setup: () => ({ props }),
-        template: '<v-app><Subject v-bind="props" /></v-app>',
+        template: '<v-app><Subject v-bind="props" /><ContextMenuHost /></v-app>',
       },
       {
         attachTo: document.body,
@@ -195,4 +197,12 @@ export async function menuItem(label) {
   await flushPromises()
   // VMenu closes after its close delay; reopening before then toggles it shut again.
   await new Promise((resolve) => setTimeout(resolve, 300))
+}
+
+export function taskRow(wrapper, title) {
+  const row = wrapper
+    .findAll('.task-wrap')
+    .find((item) => item.find('.task-title').text().trim() === title)
+  if (!row) throw new Error(`Missing task row ${title}`)
+  return row.get('.task-grid')
 }
