@@ -1,7 +1,10 @@
 <template>
   <BaseDashboard compact title="Strixy" class="strixy-page">
     <template #header>
-      <header class="d-flex flex-wrap align-center ga-4 mb-6">
+      <header
+        class="d-flex flex-wrap align-center ga-4 mb-6"
+        @contextmenu="contextMenu.open($event, conversationItems)"
+      >
         <div class="d-flex align-center ga-3">
           <div>
             <h1 class="text-headline-small font-weight-bold">Strixy</h1>
@@ -37,40 +40,14 @@
             @click="handleNewChat"
             ><span>New chat</span></v-btn
           >
-          <v-menu v-if="conversationId && !sharedSnapshot" location="bottom end"
-            ><template #activator="{ props }"
-              ><v-btn
-                v-bind="props"
-                icon="mdi-dots-horizontal"
-                size="small"
-                variant="text"
-                aria-label="Conversation actions" /></template
-            ><v-list>
-              <v-list-item
-                title="Export conversation"
-                prepend-icon="mdi-download"
-                :disabled="!hasUserMessages || loading"
-                @click="exportChat"
-              />
-              <v-list-item
-                v-if="latestRun"
-                title="Reanalyze current data"
-                prepend-icon="mdi-refresh"
-                :disabled="!canChat || loading"
-                @click="controlRun('reanalyze')"
-              />
-              <v-list-item
-                title="Shared snapshots"
-                prepend-icon="mdi-share-variant-outline"
-                @click="sharingOpen = true"
-              />
-              <v-list-item
-                title="Delete conversation"
-                prepend-icon="mdi-delete-outline"
-                :disabled="changingConversation"
-                @click="handleDelete"
-              /> </v-list
-          ></v-menu>
+          <v-btn
+            v-if="hasItems(conversationItems)"
+            icon="mdi-dots-horizontal"
+            size="small"
+            variant="text"
+            aria-label="Conversation actions"
+            @click.stop="contextMenu.open($event, conversationItems)"
+          />
         </div>
       </header>
     </template>
@@ -269,6 +246,7 @@ import StrixyWelcome from '@/components/strixy/StrixyWelcome.vue'
 import { hasIncompleteReview, sourceLabel } from '@/utils/strixyDisplay'
 import { formatDate } from '@/composables/dateUtils'
 import { downloadBlob } from '@/utils/download'
+import { hasItems, useContextMenu } from '@/composables/useContextMenu'
 
 const activeCase = useActiveCaseStore()
 const route = useRoute()
@@ -313,6 +291,7 @@ const changingConversation = ref(false)
 const historyOpen = ref(false)
 const historyLoading = ref(false)
 const sharingOpen = ref(false)
+const contextMenu = useContextMenu()
 const shareThroughId = ref(null)
 const reviewIndex = ref(null)
 const exportError = ref(false)
@@ -359,6 +338,36 @@ const shareableMessages = computed(() =>
 )
 const shareThroughMessage = computed(() =>
   shareableMessages.value.find((message) => message.id === shareThroughId.value),
+)
+const conversationItems = computed(() =>
+  conversationId.value && !sharedSnapshot.value
+    ? [
+        {
+          title: 'Export conversation',
+          icon: 'mdi-download',
+          disabled: !hasUserMessages.value || loading.value,
+          action: exportChat,
+        },
+        {
+          title: 'Reanalyze current data',
+          icon: 'mdi-refresh',
+          show: !!latestRun.value,
+          disabled: !canChat.value || loading.value,
+          action: () => controlRun('reanalyze'),
+        },
+        {
+          title: 'Shared snapshots',
+          icon: 'mdi-share-variant-outline',
+          action: () => (sharingOpen.value = true),
+        },
+        {
+          title: 'Delete conversation',
+          icon: 'mdi-delete-outline',
+          disabled: changingConversation.value,
+          action: handleDelete,
+        },
+      ]
+    : [],
 )
 const hasUserMessages = computed(() => messages.value.some((message) => message.role === 'user'))
 const progressLabel = computed(

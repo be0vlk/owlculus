@@ -92,6 +92,7 @@
       item-value="id"
       class="elevation-0 admin-dashboard-table"
       hover
+      @contextmenu:row="(event, { item }) => contextMenu.open(event, rowItems(item))"
     >
       <template #[`item.role`]="{ item }">
         <v-chip color="grey-darken-1" size="small" variant="tonal">
@@ -190,6 +191,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { formatDate } from '@/composables/dateUtils'
+import { useContextMenu } from '@/composables/useContextMenu'
 import { inviteService } from '@/services/invite'
 import NewInviteModal from './NewInviteModal.vue'
 
@@ -262,6 +264,22 @@ const loadInvites = async () => {
     loading.value = false
   }
 }
+
+const contextMenu = useContextMenu()
+const rowItems = (invite) => [
+  {
+    title: 'Copy invite link',
+    icon: 'mdi-content-copy',
+    show: !invite.is_used && !invite.is_expired,
+    action: () => handleCopyInviteLink(invite),
+  },
+  {
+    title: 'Delete invite',
+    icon: 'mdi-delete',
+    show: !invite.is_used,
+    action: () => handleDeleteInvite(invite),
+  },
+]
 
 const handleCopyInviteLink = async (invite) => {
   try {

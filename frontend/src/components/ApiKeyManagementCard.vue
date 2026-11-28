@@ -49,7 +49,11 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="apiKey in apiKeys" :key="apiKey.provider">
+          <tr
+            v-for="apiKey in apiKeys"
+            :key="apiKey.provider"
+            @contextmenu="contextMenu.open($event, rowItems(apiKey))"
+          >
             <td class="operations-cell">
               <div class="d-flex align-center">
                 <v-icon
@@ -222,6 +226,7 @@
 import { computed, onMounted, ref, useId } from 'vue'
 import api from '@/services/api'
 import { formatDateOnly } from '@/composables/dateUtils'
+import { useContextMenu } from '@/composables/useContextMenu'
 
 const emit = defineEmits(['notification', 'confirmDelete'])
 
@@ -274,6 +279,22 @@ const suggestName = (value) => {
     form.value.name = `${findProvider(value).text} API`
   }
 }
+
+const contextMenu = useContextMenu()
+const rowItems = (apiKey) => [
+  {
+    title: 'Edit',
+    icon: 'mdi-pencil',
+    disabled: saving.value || deleting.value,
+    action: () => openDialog(apiKey),
+  },
+  {
+    title: 'Delete',
+    icon: 'mdi-delete',
+    disabled: saving.value || deleting.value,
+    action: () => handleDeleteApiKey(apiKey),
+  },
+]
 
 const loadApiKeys = async () => {
   loading.value = true

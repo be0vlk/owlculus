@@ -74,6 +74,7 @@
       item-value="id"
       class="elevation-0 admin-dashboard-table"
       hover
+      @contextmenu:row="(event, { item }) => contextMenu.open(event, rowItems(item))"
     >
       <template #[`item.username`]="{ item }">
         <div class="py-2" style="min-width: 220px; overflow-wrap: anywhere">
@@ -114,31 +115,14 @@
             <v-icon>mdi-pencil</v-icon>
             <v-tooltip activator="parent" location="top"> Edit {{ item.username }} </v-tooltip>
           </v-btn>
-          <v-menu v-if="canResetPassword(item) || canDeleteUser(item)">
-            <template #activator="{ props: menuProps }">
-              <v-btn
-                v-bind="menuProps"
-                icon="mdi-dots-vertical"
-                size="small"
-                variant="text"
-                :aria-label="`More actions for ${item.username}`"
-              />
-            </template>
-            <v-list>
-              <v-list-item
-                v-if="canResetPassword(item)"
-                prepend-icon="mdi-key"
-                :title="`Reset password for ${item.username}`"
-                @click="resetPassword(item)"
-              />
-              <v-list-item
-                v-if="canDeleteUser(item)"
-                prepend-icon="mdi-delete"
-                :title="`Delete ${item.username}`"
-                @click="handleDeleteUser(item)"
-              />
-            </v-list>
-          </v-menu>
+          <v-btn
+            v-if="hasItems(rowItems(item))"
+            icon="mdi-dots-vertical"
+            size="small"
+            variant="text"
+            :aria-label="`More actions for ${item.username}`"
+            @click.stop="contextMenu.open($event, rowItems(item))"
+          />
         </div>
       </template>
 
@@ -195,6 +179,7 @@
 import { userDisplayName } from '@/utils/userDisplay'
 import { computed, onMounted, ref, watch } from 'vue'
 import { formatDate } from '@/composables/dateUtils'
+import { hasItems, useContextMenu } from '@/composables/useContextMenu'
 import { userService } from '@/services/user'
 import { useAuthStore } from '@/stores/auth'
 import UserModal from './UserModal.vue'
@@ -249,6 +234,28 @@ const canEditUser = (targetUser) => {
   return !targetUser.is_superadmin || !!currentUser.is_superadmin
 }
 const canResetPassword = canEditUser
+
+const contextMenu = useContextMenu()
+const rowItems = (user) => [
+  {
+    title: `Edit ${user.username}`,
+    icon: 'mdi-pencil',
+    show: canEditUser(user),
+    action: () => editUser(user),
+  },
+  {
+    title: `Reset password for ${user.username}`,
+    icon: 'mdi-key',
+    show: canResetPassword(user),
+    action: () => resetPassword(user),
+  },
+  {
+    title: `Delete ${user.username}`,
+    icon: 'mdi-delete',
+    show: canDeleteUser(user),
+    action: () => handleDeleteUser(user),
+  },
+]
 
 const loadUsers = async () => {
   try {

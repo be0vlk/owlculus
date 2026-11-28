@@ -68,6 +68,7 @@
         hover
         item-value="id"
         @dblclick:row="handleRowDoubleClick"
+        @contextmenu:row="(event, { item }) => contextMenu.open(event, rowItems(item))"
       >
         <template #[`item.created_at`]="{ item }">
           <span class="text-body-medium">
@@ -160,6 +161,7 @@ import { storeToRefs } from 'pinia'
 import BaseDashboard from '../components/BaseDashboard.vue'
 import ClientModal from '../components/ClientModal.vue'
 import { formatDate } from '../composables/dateUtils'
+import { useContextMenu } from '../composables/useContextMenu'
 import { useNotifications } from '../composables/useNotifications'
 import { clientService } from '../services/client'
 import { useClientsStore } from '../stores/clients'
@@ -211,6 +213,13 @@ const handleClientSaved = (client) => {
 const handleRowDoubleClick = (event, { item }) => {
   openClientModal(item)
 }
+
+const contextMenu = useContextMenu()
+const rowItems = (client) => [
+  { title: 'Open', icon: 'mdi-open-in-app', action: () => openClientModal(client) },
+  { title: 'Edit', icon: 'mdi-pencil', action: () => openClientModal(client) },
+  { title: 'Delete', icon: 'mdi-delete', action: () => handleDelete(client) },
+]
 
 const handleDelete = async (client) => {
   if (!confirm(`Are you sure you want to delete ${client.name}?`)) return

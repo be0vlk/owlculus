@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
-import { mountWithVuetify } from './helpers/vuetify'
+import { menuItems, mountWithVuetify, rightClick } from './helpers/vuetify'
+import ContextMenuHost from '../ContextMenuHost.vue'
 import TaskTemplateManagementCard from '../TaskTemplateManagementCard.vue'
 import { taskService } from '@/services/task'
 
@@ -109,4 +110,34 @@ it('asks the dashboard to confirm deletion before deleting', async () => {
   await flushPromises()
   expect(taskService.deleteTemplate).toHaveBeenCalledWith(1)
   expect(wrapper.text()).toContain('No Task Templates')
+})
+
+it('edits and deletes a template from its right-click menu', async () => {
+  const wrapper = mountWithVuetify(
+    {
+      components: { TaskTemplateManagementCard, ContextMenuHost },
+      template: '<v-app><TaskTemplateManagementCard /><ContextMenuHost /></v-app>',
+    },
+    { attachTo: document.body },
+  )
+  await flushPromises()
+  const card = wrapper.findComponent(TaskTemplateManagementCard)
+  const pick = async (label) => {
+    ;[...document.querySelectorAll('.v-overlay--active .v-list-item')]
+      .find((item) => item.textContent.trim() === label)
+      .click()
+    await flushPromises()
+  }
+  expect(rightClick(wrapper.get('thead th')).defaultPrevented).toBe(false)
+  expect(rightClick(wrapper.get('tbody td')).defaultPrevented).toBe(true)
+  await flushPromises()
+  expect(menuItems()).toEqual(['Edit', 'Delete'])
+  await pick('Edit')
+  expect(body().text()).toContain('Edit Task Template - Review')
+
+  rightClick(wrapper.get('tbody td'))
+  await flushPromises()
+  await pick('Delete')
+  await card.emitted('confirmDelete').at(-1)[0].onConfirm()
+  expect(taskService.deleteTemplate).toHaveBeenCalledWith(1)
 })

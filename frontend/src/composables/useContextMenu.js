@@ -22,7 +22,7 @@ function wantsNativeMenu(event) {
 
 export const hasItems = (items) => visible(items).length > 0
 
-// Items: { title, icon?, show?, active?, children?, action? }
+// Items: { title, icon?, show?, disabled?, active?, children?, action? }
 export function useContextMenu() {
   function open(event, items) {
     if (wantsNativeMenu(event)) return false

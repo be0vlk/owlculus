@@ -1,11 +1,20 @@
 import { expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
-import { mountWithVuetify } from './helpers/vuetify'
+import { createPinia, setActivePinia } from 'pinia'
+import { menuItems, mountWithVuetify, rightClick } from './helpers/vuetify'
 import ClientModal from '../ClientModal.vue'
+import ContextMenuHost from '../ContextMenuHost.vue'
+import ClientsDashboard from '@/views/ClientsDashboard.vue'
 import { clientService } from '@/services/client'
+import { useAuthStore } from '@/stores/auth'
 
 vi.mock('@/services/client', () => ({
-  clientService: { createClient: vi.fn(), updateClient: vi.fn() },
+  clientService: {
+    createClient: vi.fn(),
+    updateClient: vi.fn(),
+    getClients: vi.fn(),
+    deleteClient: vi.fn(),
+  },
 }))
 let wrapper
 it('validates client submissions and preserves entered values after failure', async () => {
@@ -74,4 +83,63 @@ it('edits existing clients without requiring optional contacts', async () => {
     address: '',
   })
   expect(wrapper.emitted('saved')).toEqual([[{ id: 4, name: 'Updated Client' }]])
+})
+
+async function mountClients() {
+  setActivePinia(createPinia())
+  Object.assign(useAuthStore(), { isAuthenticated: true, user: { id: 1, role: 'Admin' } })
+  clientService.getClients.mockResolvedValue([
+    { id: 1, name: 'Acme', email: 'a@example.org', created_at: '2026-01-01T00:00:00Z' },
+    { id: 2, name: 'Globex', email: 'g@example.org', created_at: '2026-01-02T00:00:00Z' },
+  ])
+  clientService.deleteClient.mockResolvedValue()
+  mountWithVuetify(
+    {
+      components: { ClientsDashboard, ContextMenuHost },
+      template: '<v-app><ClientsDashboard /><ContextMenuHost /></v-app>',
+    },
+    { attachTo: document.body },
+  )
+  await flushPromises()
+}
+const clientCell = (name) =>
+  [...document.querySelectorAll('tbody td')].find((cell) => cell.textContent.trim() === name)
+async function pick(label) {
+  ;[...document.querySelectorAll('.v-overlay--active .v-list-item')]
+    .find((item) => item.textContent.trim() === label)
+    .click()
+  await flushPromises()
+}
+const openDialog = () => document.querySelector('[role="dialog"][aria-label="Edit Client"]')
+
+it('opens, edits and deletes a client from its right-click menu', async () => {
+  await mountClients()
+  const event = rightClick(clientCell('Globex'))
+  await flushPromises()
+  expect(event.defaultPrevented).toBe(true)
+  expect(menuItems()).toEqual(['Open', 'Edit', 'Delete'])
+  expect(openDialog()).toBeNull()
+  await pick('Open')
+  expect(openDialog().textContent).toContain('Edit Client')
+  expect(openDialog().querySelector('input').value).toBe('Globex')
+
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
+  rightClick(clientCell('Acme'))
+  await flushPromises()
+  await pick('Delete')
+  expect(confirm).toHaveBeenCalledWith('Are you sure you want to delete Acme?')
+  expect(clientService.deleteClient).not.toHaveBeenCalled()
+
+  confirm.mockReturnValueOnce(true)
+  rightClick(clientCell('Acme'))
+  await flushPromises()
+  await pick('Delete')
+  expect(clientService.deleteClient).toHaveBeenCalledWith(1)
+  expect(clientCell('Acme')).toBeUndefined()
+})
+
+it('leaves the browser menu on the client table header and search field', async () => {
+  await mountClients()
+  expect(rightClick(document.querySelector('thead th')).defaultPrevented).toBe(false)
+  expect(rightClick(document.querySelector('input')).defaultPrevented).toBe(false)
 })

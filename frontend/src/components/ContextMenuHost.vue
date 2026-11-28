@@ -36,7 +36,8 @@
           role="menuitem"
           :title="item.title"
           :prepend-icon="item.icon"
-          @click="item.action?.()"
+          :disabled="item.disabled"
+          @click="!item.disabled && item.action?.()"
         />
       </template>
     </v-list>

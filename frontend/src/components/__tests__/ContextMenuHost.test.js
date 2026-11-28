@@ -45,6 +45,18 @@ describe('shared context menu host', () => {
     expect(picked).toHaveBeenCalledWith('first')
   })
 
+  it('shows a disabled item without running it', async () => {
+    const { wrapper, picked } = mountRows((label, pick) => [
+      { title: 'Busy', disabled: true, action: () => pick(label) },
+    ])
+    rightClick(wrapper.findAll('.row')[0].element)
+    await flushPromises()
+    expect(menuItems()).toEqual(['Busy'])
+    document.querySelector('.v-overlay--active .v-list-item').click()
+    await flushPromises()
+    expect(picked).not.toHaveBeenCalled()
+  })
+
   it('replaces an open menu when another row is right-clicked', async () => {
     const { wrapper } = mountRows(openAndHidden)
     rightClick(wrapper.findAll('.row')[0].element)

@@ -50,7 +50,11 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="template in sortedTemplates" :key="template.id">
+          <tr
+            v-for="template in sortedTemplates"
+            :key="template.id"
+            @contextmenu="contextMenu.open($event, rowItems(template))"
+          >
             <td class="operations-cell">
               <div>
                 <div class="font-weight-medium">{{ template.display_name }}</div>
@@ -158,6 +162,7 @@
 import { computed, onMounted, ref, useId } from 'vue'
 import { taskService } from '@/services/task'
 import { getErrorMessage } from '@/utils/errorMessage'
+import { useContextMenu } from '@/composables/useContextMenu'
 import TaskTemplateForm from './TaskTemplateForm.vue'
 
 const emit = defineEmits(['notification', 'confirmDelete'])
@@ -189,6 +194,22 @@ const sortedTemplates = computed(() =>
 )
 
 const getFieldCount = (template) => template.definition_json?.fields?.length || 0
+
+const contextMenu = useContextMenu()
+const rowItems = (template) => [
+  {
+    title: 'Edit',
+    icon: 'mdi-pencil',
+    disabled: saving.value || deleting.value,
+    action: () => openDialog(template),
+  },
+  {
+    title: 'Delete',
+    icon: 'mdi-delete',
+    disabled: saving.value || deleting.value,
+    action: () => handleDeleteTemplate(template),
+  },
+]
 
 const notify = (text, color) => emit('notification', { text, color })
 

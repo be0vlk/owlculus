@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { mountWithVuetify } from './helpers/vuetify'
+import { menuItems, mountWithVuetify, rightClick } from './helpers/vuetify'
+import ContextMenuHost from '../ContextMenuHost.vue'
 import StrixyChat from '@/views/StrixyChat.vue'
 import { useActiveCaseStore } from '@/stores/activeCase'
 import api from '@/services/api'
@@ -36,10 +37,14 @@ beforeEach(() => {
 })
 afterEach(() => wrapper?.unmount())
 async function mountChat() {
-  wrapper = mountWithVuetify({
-    components: { StrixyChat },
-    template: '<v-app><StrixyChat /></v-app>',
-  })
+  wrapper?.unmount()
+  wrapper = mountWithVuetify(
+    {
+      components: { StrixyChat, ContextMenuHost },
+      template: '<v-app><StrixyChat /><ContextMenuHost /></v-app>',
+    },
+    { attachTo: document.body },
+  )
   await flushPromises()
 }
 it('starts a new conversation from a prompt without opening a menu', async () => {
@@ -141,4 +146,48 @@ it('keeps the conversation and raises no error when deletion is cancelled', asyn
   globalThis.process.off('unhandledRejection', onRejection)
   expect(api.delete).not.toHaveBeenCalled()
   expect(rejections).toEqual([])
+})
+
+async function openKebab(label) {
+  await wrapper.get(`[aria-label="${label}"]`).trigger('click')
+  await flushPromises()
+  return menuItems()
+}
+async function headerMenu(target) {
+  const event = rightClick(target)
+  await flushPromises()
+  return event
+}
+it('mirrors the conversation and message kebabs on right-click', async () => {
+  await mountChat()
+  expect((await headerMenu(wrapper.get('header'))).defaultPrevented).toBe(false)
+
+  history = [{ id: 'one', title: 'Who is Ada?', created_at: '2026-09-12T12:00:00Z' }]
+  transcript = {
+    messages: [
+      { id: 'q', role: 'user', content: 'Who is Ada?', timestamp: '2026-09-12T12:00:00Z' },
+      { id: 'a', role: 'assistant', content: 'An analyst.', timestamp: '2026-09-12T12:00:01Z' },
+    ],
+    runs: [],
+  }
+  await mountChat()
+  const conversation = await openKebab('Conversation actions')
+  expect(conversation).toEqual(['Export conversation', 'Shared snapshots', 'Delete conversation'])
+  expect((await headerMenu(wrapper.get('header h1'))).defaultPrevented).toBe(true)
+  expect(menuItems()).toEqual(conversation)
+
+  const answer = wrapper.get('.assistant-message')
+  expect(await openKebab('Actions for answer')).toEqual(['Share through here'])
+  expect((await headerMenu(answer.get('.message-heading'))).defaultPrevented).toBe(true)
+  expect(menuItems()).toEqual(['Share through here'])
+  ;[...document.querySelectorAll('.v-overlay--active .v-list-item')][0].click()
+  await flushPromises()
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+  expect((await headerMenu(answer.get('.message-content p'))).defaultPrevented).toBe(false)
+
+  transcript.runs = [{ id: 'run', position: 1, status: 'completed' }]
+  await mountChat()
+  expect(await openKebab('Conversation actions')).toContain('Reanalyze current data')
+  await headerMenu(wrapper.get('header'))
+  expect(menuItems()).toContain('Reanalyze current data')
 })
