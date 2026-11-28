@@ -104,7 +104,6 @@ async function mountDashboard(caseId = 42, role = 'Admin') {
         UploadEvidenceModal: true,
         MetadataModal: true,
         FileContentModal: true,
-        FolderContextMenu: true,
         CreateFolderDialog: true,
         RenameDialog: true,
       },

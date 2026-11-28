@@ -5,10 +5,14 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { evidenceService } from '@/services/evidence'
 import EvidenceList from '../EvidenceList.vue'
+import ContextMenuHost from '../ContextMenuHost.vue'
+import { copyToClipboard } from '@/utils/clipboard'
+import { menuItems, mountWithVuetify, rightClick } from './helpers/vuetify'
 
 vi.mock('@/services/evidence', () => ({
-  evidenceService: { deleteEvidence: vi.fn(), updateEvidence: vi.fn() },
+  evidenceService: { deleteEvidence: vi.fn(), deleteFolder: vi.fn(), updateEvidence: vi.fn() },
 }))
+vi.mock('@/utils/clipboard', () => ({ copyToClipboard: vi.fn() }))
 
 const evidence = [
   { id: 1, title: 'Documents', is_folder: true },
@@ -153,5 +157,136 @@ describe('Evidence tree', () => {
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Unavailable')
     expect(wrapper.emitted('refresh')).toHaveLength(1)
+  })
+})
+
+const menuEvidence = [
+  { id: 1, title: 'Documents', is_folder: true },
+  { id: 2, title: 'notes.txt', evidence_type: 'file', file_hash: 'abc123' },
+  { id: 3, title: 'photo.jpg', evidence_type: 'file', file_hash: 'def456' },
+  { id: 4, title: 'dump.bin', evidence_type: 'file' },
+]
+
+function mountMenuList(userRole = 'Investigator') {
+  const events = {}
+  const list = mountWithVuetify(
+    {
+      components: { EvidenceList, ContextMenuHost },
+      setup: () => ({
+        props: { evidenceList: menuEvidence, caseId: 7, userRole },
+        on: (name) => (payload) => (events[name] ??= []).push(payload),
+      }),
+      template: `<v-app>
+        <EvidenceList v-bind="props" @upload-to-folder="on('upload')($event)"
+          @view-content="on('view')($event)" @extract-metadata="on('extract')($event)" />
+        <ContextMenuHost />
+      </v-app>`,
+    },
+    { attachTo: document.body },
+  )
+  return { list, events }
+}
+
+const evidenceRow = (list, title) =>
+  list
+    .findAll('.evidence-row-content')
+    .find((row) => row.find('.tree-item-title').text().trim() === title)
+
+async function rightClickEvidence(list, title) {
+  const event = rightClick(evidenceRow(list, title).get('.tree-item-title'))
+  await flushPromises()
+  return event
+}
+
+async function pickMenuItem(label) {
+  ;[...document.querySelectorAll('.v-overlay--active .v-list-item')]
+    .find((el) => el.textContent.trim() === label)
+    .click()
+  await flushPromises()
+}
+
+describe('Evidence right-click menu', () => {
+  it('offers each row the actions an Investigator can take', async () => {
+    const { list } = mountMenuList()
+    expect((await rightClickEvidence(list, 'Documents')).defaultPrevented).toBe(true)
+    expect(menuItems()).toEqual(['Create Subfolder', 'Upload Files', 'Rename', 'Delete'])
+    await rightClickEvidence(list, 'notes.txt')
+    expect(menuItems()).toEqual(['Open', 'Rename', 'Delete', 'Copy Hash'])
+    await rightClickEvidence(list, 'photo.jpg')
+    expect(menuItems()).toEqual(['Open', 'Rename', 'Delete', 'Extract Metadata', 'Copy Hash'])
+    await rightClickEvidence(list, 'dump.bin')
+    expect(menuItems()).toEqual(['Rename', 'Delete'])
+  })
+
+  it('leaves the browser menu on rows an Analyst cannot act on', async () => {
+    const { list } = mountMenuList('Analyst')
+    expect((await rightClickEvidence(list, 'Documents')).defaultPrevented).toBe(false)
+    expect(menuItems()).toEqual([])
+    expect(list.find('[aria-label="Actions for Documents"]').exists()).toBe(false)
+    expect((await rightClickEvidence(list, 'dump.bin')).defaultPrevented).toBe(false)
+    await rightClickEvidence(list, 'notes.txt')
+    expect(menuItems()).toEqual(['Open', 'Copy Hash'])
+  })
+
+  it('shows the same items from the row kebab, and runs the picked one', async () => {
+    const { list, events } = mountMenuList()
+    await rightClickEvidence(list, 'photo.jpg')
+    const fromRightClick = menuItems()
+    await list.get('[aria-label="Actions for photo.jpg"]').trigger('click')
+    await flushPromises()
+    expect(menuItems()).toEqual(fromRightClick)
+    await pickMenuItem('Copy Hash')
+    expect(copyToClipboard).toHaveBeenCalledWith('def456')
+    await rightClickEvidence(list, 'Documents')
+    await pickMenuItem('Upload Files')
+    expect(events.upload).toEqual([expect.objectContaining({ id: 1 })])
+    await rightClickEvidence(list, 'photo.jpg')
+    await pickMenuItem('Extract Metadata')
+    expect(events.extract).toEqual([expect.objectContaining({ id: 3 })])
+  })
+
+  it('deletes a folder from its menu after confirmation', async () => {
+    const { list } = mountMenuList()
+    await rightClickEvidence(list, 'Documents')
+    await pickMenuItem('Delete')
+    const dialog = document.querySelector('[role="dialog"][aria-label="Confirm Deletion"]')
+    expect(dialog.textContent).toContain('"Documents" and all its contents')
+    ;[...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Delete').click()
+    await flushPromises()
+    expect(evidenceService.deleteFolder).toHaveBeenCalledWith(1)
+  })
+
+  it('applies the selection rules', async () => {
+    const { list } = mountMenuList()
+    const select = (title) => list.get(`[aria-label="Select ${title}"]`).setValue(true)
+
+    await rightClickEvidence(list, 'notes.txt')
+    expect(list.text()).not.toContain('selected')
+
+    await select('notes.txt')
+    await rightClickEvidence(list, 'notes.txt')
+    expect(menuItems()).toEqual(['Open', 'Rename', 'Delete', 'Copy Hash'])
+
+    await select('dump.bin')
+    await rightClickEvidence(list, 'dump.bin')
+    expect(menuItems()).toEqual(['Delete Selected'])
+    await pickMenuItem('Delete Selected')
+    const dialog = document.querySelector('[role="dialog"][aria-label="Confirm Deletion"]')
+    expect(dialog.textContent).toContain('2 selected items')
+    ;[...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel').click()
+    await flushPromises()
+
+    await rightClickEvidence(list, 'photo.jpg')
+    expect(menuItems()).toEqual(['Open', 'Rename', 'Delete', 'Extract Metadata', 'Copy Hash'])
+    expect(list.text()).toContain('1 selected')
+    expect(list.get('[aria-label="Select photo.jpg"]').element.checked).toBe(true)
+  })
+
+  it('gives an Analyst no bulk menu', async () => {
+    const { list } = mountMenuList('Analyst')
+    await list.get('[aria-label="Select notes.txt"]').setValue(true)
+    await list.get('[aria-label="Select photo.jpg"]').setValue(true)
+    expect((await rightClickEvidence(list, 'photo.jpg')).defaultPrevented).toBe(false)
+    expect(menuItems()).toEqual([])
   })
 })

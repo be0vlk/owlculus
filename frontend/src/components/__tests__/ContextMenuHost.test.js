@@ -107,4 +107,16 @@ describe('shared context menu host', () => {
     expect(hidden.defaultPrevented).toBe(false)
     expect(menuItems()).toEqual([])
   })
+
+  it('anchors a keyboard-opened menu under its button instead of the pointer', () => {
+    const button = document.createElement('button')
+    button.getBoundingClientRect = () => ({ left: 300, bottom: 140 })
+    const { open, state, close } = useContextMenu()
+    button.addEventListener('click', (event) => open(event, [{ title: 'Rename' }]))
+    button.dispatchEvent(new MouseEvent('click', { detail: 0 }))
+    expect([state.x, state.y]).toEqual([300, 140])
+    button.dispatchEvent(new MouseEvent('click', { detail: 1, clientX: 12, clientY: 34 }))
+    expect([state.x, state.y]).toEqual([12, 34])
+    close()
+  })
 })

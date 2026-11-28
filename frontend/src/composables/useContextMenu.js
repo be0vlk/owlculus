@@ -27,11 +27,13 @@ export function useContextMenu() {
     const shown = visible(items)
     if (!shown.length) return false
     event.preventDefault()
+    // A keyboard-activated button click has no pointer position; anchor under the button.
+    const anchor = event.detail === 0 && event.currentTarget?.getBoundingClientRect?.()
     Object.assign(state, {
       open: true,
       key: state.key + 1,
-      x: event.clientX,
-      y: event.clientY,
+      x: anchor ? anchor.left : event.clientX,
+      y: anchor ? anchor.bottom : event.clientY,
       items: shown,
     })
     return true

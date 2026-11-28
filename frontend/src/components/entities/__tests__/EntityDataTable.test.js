@@ -6,6 +6,8 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 
 import EntityDataTable from '../EntityDataTable.vue'
+import ContextMenuHost from '@/components/ContextMenuHost.vue'
+import { menuItems, mountWithVuetify, rightClick } from '@/components/__tests__/helpers/vuetify'
 import { downloadBlob } from '@/utils/download'
 import { entityService } from '@/services/entity'
 
@@ -112,7 +114,10 @@ const mountTable = async (entities = [matchingEntity], exportError = null) => {
   entityService.getCaseEntities.mockResolvedValue(entities)
   if (exportError) entityService.exportEntities.mockRejectedValue(exportError)
   else entityService.exportEntities.mockResolvedValue(download)
-  const wrapper = mount(EntityDataTable, { props: { caseId: 42 }, global })
+  const wrapper = mount(EntityDataTable, {
+    props: { caseId: 42, userRole: 'Investigator' },
+    global,
+  })
   await flushPromises()
   return { wrapper, download }
 }
@@ -244,7 +249,10 @@ describe('EntityDataTable workflow', () => {
       .mockResolvedValueOnce()
       .mockRejectedValueOnce(new Error('Deletion service unavailable'))
       .mockResolvedValueOnce()
-    const wrapper = mount(EntityDataTable, { props: { caseId: 42 }, global })
+    const wrapper = mount(EntityDataTable, {
+      props: { caseId: 42, userRole: 'Investigator' },
+      global,
+    })
     await flushPromises()
 
     wrapper
@@ -273,7 +281,10 @@ describe('EntityDataTable workflow', () => {
 
   it('reports a loading failure and lets the user retry', async () => {
     entityService.getCaseEntities.mockRejectedValueOnce(new Error('Entity service unavailable'))
-    const wrapper = mount(EntityDataTable, { props: { caseId: 42 }, global })
+    const wrapper = mount(EntityDataTable, {
+      props: { caseId: 42, userRole: 'Investigator' },
+      global,
+    })
     await flushPromises()
 
     expect(wrapper.get('[data-testid="entity-load-error"]').text()).toContain(
@@ -353,5 +364,120 @@ describe('EntityDataTable with Vuetify', () => {
       .trigger('click')
     await wrapper.get('[data-testid="entity-search"] input').setValue('WITNESS')
     expect(names()).toEqual(['Needle Person'])
+  })
+})
+
+const person = (id, first) => ({
+  id,
+  entity_type: 'person',
+  data: { first_name: first, last_name: 'Person' },
+  created_at: `2026-09-0${id}T00:00:00Z`,
+})
+
+async function mountMenuTable(userRole = 'Investigator') {
+  entityService.getCaseEntities.mockResolvedValue([
+    person(3, 'Cara'),
+    person(2, 'Bo'),
+    person(1, 'Al'),
+  ])
+  entityService.deleteEntity.mockResolvedValue()
+  const views = []
+  mountWithVuetify(
+    {
+      components: { EntityDataTable, ContextMenuHost },
+      setup: () => ({ userRole, onView: (item) => views.push(item.id) }),
+      template: `<v-app>
+        <EntityDataTable :case-id="42" :user-role="userRole" @view="onView" />
+        <ContextMenuHost />
+      </v-app>`,
+    },
+    { attachTo: document.body },
+  )
+  await flushPromises()
+  return views
+}
+
+const entityRow = (first) =>
+  [...document.querySelectorAll('tbody tr')].find((row) => row.textContent.includes(first))
+
+async function rightClickEntity(first) {
+  const event = rightClick(entityRow(first).querySelectorAll('td')[2])
+  await flushPromises()
+  return event
+}
+
+async function selectEntity(first) {
+  entityRow(first).querySelector('input[type="checkbox"]').click()
+  await flushPromises()
+}
+
+const isSelected = (first) => entityRow(first).querySelector('input[type="checkbox"]').checked
+
+async function pickMenuItem(label) {
+  ;[...document.querySelectorAll('.v-overlay--active .v-list-item')]
+    .find((el) => el.textContent.trim() === label)
+    .click()
+  await flushPromises()
+}
+
+async function confirmDialog(label) {
+  const dialog = document.querySelector('[role="dialog"][aria-label="Confirm Deletion"]')
+  ;[...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === label).click()
+  await flushPromises()
+  return dialog
+}
+
+describe('EntityDataTable right-click menu', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('opens and deletes an entity without clicking or selecting the row', async () => {
+    const views = await mountMenuTable()
+    expect((await rightClickEntity('Bo')).defaultPrevented).toBe(true)
+    expect(menuItems()).toEqual(['Open', 'Delete'])
+    expect(views).toEqual([])
+    expect(isSelected('Bo')).toBe(false)
+    await pickMenuItem('Open')
+    expect(views).toEqual([2])
+
+    await rightClickEntity('Bo')
+    await pickMenuItem('Delete')
+    const dialog = await confirmDialog('Delete')
+    expect(dialog.textContent).toContain('this entity')
+    expect(entityService.deleteEntity).toHaveBeenCalledWith(42, 2)
+  })
+
+  it('applies the selection rules and bulk deletes the selection', async () => {
+    await mountMenuTable()
+    await selectEntity('Al')
+    await rightClickEntity('Al')
+    expect(menuItems()).toEqual(['Open', 'Delete'])
+
+    await selectEntity('Bo')
+    await rightClickEntity('Bo')
+    expect(menuItems()).toEqual(['Delete Selected'])
+
+    await rightClickEntity('Cara')
+    expect(menuItems()).toEqual(['Open', 'Delete'])
+    expect([isSelected('Al'), isSelected('Bo'), isSelected('Cara')]).toEqual([false, false, true])
+
+    await selectEntity('Al')
+    await rightClickEntity('Al')
+    await pickMenuItem('Delete Selected')
+    const dialog = await confirmDialog('Delete')
+    expect(dialog.textContent).toContain('2 entities')
+    expect(entityService.deleteEntity.mock.calls.map(([, id]) => id).sort()).toEqual([1, 3])
+  })
+
+  it('gives an Analyst Open only, and hides delete controls', async () => {
+    await mountMenuTable('Analyst')
+    await selectEntity('Al')
+    await selectEntity('Bo')
+    expect((await rightClickEntity('Bo')).defaultPrevented).toBe(false)
+    expect(menuItems()).toEqual([])
+    expect(document.body.textContent).not.toContain('Delete (2)')
+
+    await rightClickEntity('Cara')
+    expect(menuItems()).toEqual(['Open'])
+    expect(document.querySelector('[aria-label="Delete Cara Person"]')).toBeNull()
   })
 })

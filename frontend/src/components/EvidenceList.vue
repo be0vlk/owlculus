@@ -16,7 +16,7 @@
           >
             <span class="text-body-small">{{ selectedItems.length }} selected</span>
             <v-btn
-              v-if="userRole !== 'Analyst'"
+              v-if="canEdit"
               color="error"
               size="small"
               variant="outlined"
@@ -27,7 +27,7 @@
             </v-btn>
           </div>
           <v-btn
-            v-if="treeItems.length > 0 && userRole !== 'Analyst'"
+            v-if="treeItems.length > 0 && canEdit"
             color="on-surface"
             size="small"
             variant="outlined"
@@ -47,7 +47,7 @@
             <p class="text-body-medium text-medium-emphasis mb-4">
               Create your first folder to organize evidence
             </p>
-            <div v-if="userRole !== 'Analyst'" class="d-flex flex-column align-center ga-3">
+            <div v-if="canEdit" class="d-flex flex-column align-center ga-3">
               <div class="d-flex flex-wrap justify-center ga-2">
                 <v-btn :disabled="!caseId" color="primary" @click="openCreateFolder(null)">
                   <v-icon start>mdi-folder-plus</v-icon>
@@ -85,14 +85,14 @@
             :return-object="false"
           >
             <template v-slot:title="{ item, isOpen }">
-              <div class="evidence-row-content">
+              <div class="evidence-row-content" @contextmenu="onRowMenu($event, item)">
                 <div
                   class="tree-item-title-wrapper"
                   :class="{
                     'evidence-dragging': draggedId === item.id,
                     'evidence-drag-over': dropTargetId === item.id,
                   }"
-                  :draggable="!item.is_folder && userRole !== 'Analyst'"
+                  :draggable="!item.is_folder && canEdit"
                   @dragstart="
                     ((draggedId = item.id), $event.dataTransfer.setData('text/plain', item.title))
                   "
@@ -116,21 +116,18 @@
                       v-if="item.is_folder"
                       :icon="isOpen ? 'mdi-folder-open' : 'mdi-folder'"
                       color="purple-darken-1"
-                      @contextmenu.prevent="showContextMenu($event, item)"
                     />
                     <v-icon
                       v-else
                       :icon="getFileIcon(item)"
                       color="grey-darken-1"
                       class="cursor-pointer"
-                      @contextmenu.prevent="showContextMenu($event, item)"
                       @dblclick="viewContent(item)"
                     />
                   </div>
                   <span
                     class="tree-item-title"
                     :class="{ 'title-supported-file': hasFileAction(item) }"
-                    @contextmenu.prevent="showContextMenu($event, item)"
                     @dblclick="viewContent(item)"
                   >
                     {{ item.title }}
@@ -146,11 +143,12 @@
                     @click.stop="viewContent(item)"
                   />
                   <v-btn
+                    v-if="rowItems(item).some((action) => action.show !== false)"
                     size="x-small"
                     variant="text"
                     icon="mdi-dots-vertical"
                     :aria-label="`Actions for ${item.title}`"
-                    @click.stop="showContextMenu($event, item)"
+                    @click.stop="contextMenu.open($event, rowItems(item))"
                   />
                   <v-chip v-if="item.children?.length" size="x-small" variant="tonal" color="grey">
                     {{ item.children.length }}
@@ -166,7 +164,7 @@
                   />
 
                   <v-btn
-                    v-if="userRole !== 'Analyst'"
+                    v-if="canEdit"
                     size="x-small"
                     variant="text"
                     icon="mdi-delete"
@@ -184,18 +182,6 @@
 
     <v-alert v-if="actionError" type="error">{{ actionError }}</v-alert>
     <p v-if="moveStatus" role="status" class="text-body-medium">{{ moveStatus }}</p>
-
-    <FolderContextMenu
-      v-model="contextMenu.show"
-      :activator="contextMenu.activator"
-      :item="contextMenu.item"
-      :user-role="userRole"
-      @create-subfolder="openCreateFolder($event.id)"
-      @upload-files="$emit('upload-to-folder', $event)"
-      @rename="openRename"
-      @delete="deleteItem"
-      @extract-metadata="$emit('extract-metadata', $event)"
-    />
 
     <CreateFolderDialog
       v-model="showCreateFolder"
@@ -220,9 +206,10 @@
 import { ref, computed, watch } from 'vue'
 import { evidenceService } from '../services/evidence'
 import { getErrorMessage } from '@/utils/errorMessage'
+import { copyToClipboard } from '@/utils/clipboard'
+import { useContextMenu } from '@/composables/useContextMenu'
 import ConfirmationDialog from './ConfirmationDialog.vue'
 import CreateFolderDialog from './CreateFolderDialog.vue'
-import FolderContextMenu from './FolderContextMenu.vue'
 import EvidenceTemplateSelectionModal from './EvidenceTemplateSelectionModal.vue'
 import RenameDialog from './RenameDialog.vue'
 import {
@@ -277,11 +264,15 @@ const selectedItems = ref([])
 const draggedId = ref(null)
 const dropTargetId = ref(null)
 
-const contextMenu = ref({
-  show: false,
-  activator: null,
-  item: null,
-})
+const contextMenu = useContextMenu()
+
+const METADATA_EXTENSIONS = new Set(
+  'jpg jpeg png gif bmp tiff tif webp heic heif raw cr2 nef arw dng mp4 avi mov wmv flv webm mkv m4v 3gp pdf doc docx xls xlsx ppt pptx'.split(
+    ' ',
+  ),
+)
+
+const canEdit = computed(() => props.userRole !== 'Analyst')
 
 const treeItems = computed(() => {
   const itemMap = new Map(
@@ -311,12 +302,59 @@ const viewContent = (item) => {
   if (hasFileAction(item)) emit('view-content', item)
 }
 
-const showContextMenu = (event, item) => {
-  event.preventDefault()
-  contextMenu.value = {
-    show: true,
-    activator: event.currentTarget,
-    item,
+function rowItems(item) {
+  const file = !item.is_folder
+  return [
+    {
+      title: 'Open',
+      icon: 'mdi-eye',
+      show: file && hasFileAction(item),
+      action: () => viewContent(item),
+    },
+    {
+      title: 'Create Subfolder',
+      icon: 'mdi-folder-plus',
+      show: !file && canEdit.value,
+      action: () => openCreateFolder(item.id),
+    },
+    {
+      title: 'Upload Files',
+      icon: 'mdi-upload',
+      show: !file && canEdit.value,
+      action: () => emit('upload-to-folder', item),
+    },
+    { title: 'Rename', icon: 'mdi-pencil', show: canEdit.value, action: () => openRename(item) },
+    { title: 'Delete', icon: 'mdi-delete', show: canEdit.value, action: () => deleteItem(item) },
+    {
+      title: 'Extract Metadata',
+      icon: 'mdi-file-image',
+      show: file && METADATA_EXTENSIONS.has(item.title.split('.').pop().toLowerCase()),
+      action: () => emit('extract-metadata', item),
+    },
+    {
+      title: 'Copy Hash',
+      icon: 'mdi-content-copy',
+      show: file && !!item.file_hash,
+      action: () => copyToClipboard(item.file_hash),
+    },
+  ]
+}
+
+function onRowMenu(event, item) {
+  const ids = selectedItems.value
+  if (ids.length > 1 && ids.includes(item.id)) {
+    contextMenu.open(event, [
+      {
+        title: 'Delete Selected',
+        icon: 'mdi-delete',
+        show: canEdit.value,
+        action: deleteSelected,
+      },
+    ])
+    return
+  }
+  if (contextMenu.open(event, rowItems(item)) && ids.length && !ids.includes(item.id)) {
+    selectedItems.value = [item.id]
   }
 }
 

@@ -75,6 +75,7 @@
             <EntityDataTable
               ref="entityTableRef"
               :case-id="caseId"
+              :user-role="userRole"
               @create="openNewEntityModal"
               @view="showEntityDetails"
             />

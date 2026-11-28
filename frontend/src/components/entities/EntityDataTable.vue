@@ -54,6 +54,7 @@
       show-select
       return-object
       @click:row="(event, { item }) => emit('view', item, event)"
+      @contextmenu:row="(event, { item }) => onRowMenu(event, item)"
     >
       <template v-slot:top>
         <div class="entity-table-toolbar d-flex flex-wrap align-center ga-2 pa-2">
@@ -70,7 +71,7 @@
           />
 
           <v-btn
-            v-if="selected.length > 0"
+            v-if="canEdit && selected.length > 0"
             color="error"
             variant="outlined"
             size="small"
@@ -154,6 +155,7 @@
           @click.stop="$emit('view', item, $event)"
         />
         <v-btn
+          v-if="canEdit"
           :aria-label="`Delete ${getEntityName(item)}`"
           icon="mdi-delete"
           :disabled="deleting"
@@ -212,12 +214,17 @@ import { formatDate } from '@/composables/dateUtils'
 import { entityService } from '@/services/entity'
 import { downloadBlob } from '@/utils/download'
 import { getErrorMessage } from '@/utils/errorMessage'
+import { useContextMenu } from '@/composables/useContextMenu'
 import ConfirmationDialog from '../ConfirmationDialog.vue'
 
 const props = defineProps({
   caseId: {
     type: Number,
     required: true,
+  },
+  userRole: {
+    type: String,
+    default: 'Analyst',
   },
 })
 
@@ -234,6 +241,9 @@ const deleting = ref(false)
 const exporting = ref(false)
 const showError = ref(false)
 const errorMessage = ref('')
+
+const contextMenu = useContextMenu()
+const canEdit = computed(() => props.userRole !== 'Analyst')
 
 const ITEMS_PER_PAGE_OPTIONS = [
   { value: 10, title: '10' },
@@ -347,6 +357,31 @@ const deleteEntities = async (targets, label) => {
     errorMessage.value = `${failedItems.length} ${failedItems.length === 1 ? 'entity' : 'entities'} could not be deleted: ${getErrorMessage(firstFailure.reason, 'deletion service unavailable')}`
     showError.value = true
   }
+}
+
+function onRowMenu(event, item) {
+  const isSelected = selected.value.some(({ id }) => id === item.id)
+  if (selected.value.length > 1 && isSelected) {
+    contextMenu.open(event, [
+      {
+        title: 'Delete Selected',
+        icon: 'mdi-delete',
+        show: canEdit.value && !deleting.value,
+        action: () => deleteEntities(selected.value, `${selected.value.length} entities`),
+      },
+    ])
+    return
+  }
+  const opened = contextMenu.open(event, [
+    { title: 'Open', icon: 'mdi-eye', action: () => emit('view', item) },
+    {
+      title: 'Delete',
+      icon: 'mdi-delete',
+      show: canEdit.value && !deleting.value,
+      action: () => deleteEntities([item], 'this entity'),
+    },
+  ])
+  if (opened && selected.value.length && !isSelected) selected.value = [item]
 }
 
 const exportEntities = async (format) => {
