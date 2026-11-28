@@ -224,9 +224,6 @@
       @revoke="revokeShare"
     />
     <ConfirmationDialog ref="confirmDialog" />
-    <v-snackbar v-model="exportError" timeout="5000" location="top center"
-      >Unable to export this conversation. Reopen it to check current access.</v-snackbar
-    >
   </BaseDashboard>
 </template>
 
@@ -246,6 +243,7 @@ import StrixyWelcome from '@/components/strixy/StrixyWelcome.vue'
 import { hasIncompleteReview, sourceLabel } from '@/utils/strixyDisplay'
 import { formatDate } from '@/composables/dateUtils'
 import { downloadBlob } from '@/utils/download'
+import { notifyError } from '@/utils/toast'
 import { hasItems, useContextMenu } from '@/composables/useContextMenu'
 
 const activeCase = useActiveCaseStore()
@@ -293,7 +291,6 @@ const historyLoading = ref(false)
 const sharingOpen = ref(false)
 const shareThroughId = ref(null)
 const reviewIndex = ref(null)
-const exportError = ref(false)
 const confirmDialog = ref(null)
 const messageInput = ref(null)
 const sourceLabels = computed(() =>
@@ -502,7 +499,7 @@ async function exportChat() {
   if (!hasUserMessages.value) return
   const saved = await authorizedExport()
   if (!saved) {
-    exportError.value = true
+    notifyError('Unable to export this conversation. Reopen it to check current access.')
     return
   }
   const payload = {

@@ -13,7 +13,7 @@ vi.mock('vue-router', () => ({ useRoute: () => ({ name: 'Login', params: {}, met
 
 vi.mock('../services/auth')
 
-const LayoutStub = defineComponent({ template: '<div><slot /><slot name="actions" /></div>' })
+const LayoutStub = defineComponent({ template: '<div><slot /></div>' })
 
 describe('application authentication loading state', () => {
   beforeEach(() => {
@@ -32,8 +32,7 @@ describe('application authentication loading state', () => {
       global: {
         stubs: {
           VApp: LayoutStub,
-          VSnackbar: LayoutStub,
-          VBtn: LayoutStub,
+          VSnackbarQueue: true,
           ContextMenuHost: true,
           RouterView: defineComponent({
             template: '<main data-testid="route-content">Login</main>',

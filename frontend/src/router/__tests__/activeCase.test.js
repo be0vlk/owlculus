@@ -5,6 +5,7 @@ import { flushPromises } from '@vue/test-utils'
 import { createAppRouter, routes } from '../index'
 import { useAuthStore } from '../../stores/auth'
 import { useActiveCaseStore, ACTIVE_CASE_STORAGE_KEY } from '../../stores/activeCase'
+import { toasts } from '../../utils/toast'
 import { huntService } from '../../services/hunt'
 import taskService from '../../services/task'
 import { caseService } from '../../services/case'
@@ -18,6 +19,7 @@ const cases = [
 ]
 let router
 beforeEach(() => {
+  toasts.value = []
   localStorage.clear()
   sessionStorage.clear()
   setActivePinia(createPinia())
@@ -76,7 +78,7 @@ it('follows browser back and forward', async () => {
 it('replaces unavailable routes and recovers when membership refresh removes the active case', async () => {
   await router.push('/case/999?tab=notes')
   expect(router.currentRoute.value.fullPath).toBe('/case/2?tab=notes')
-  expect(useActiveCaseStore().notification).toContain('unavailable')
+  expect(toasts.value.at(-1)).toContain('unavailable')
   caseService.getCases.mockResolvedValue([cases[0]])
   await useActiveCaseStore().refresh()
   expect(router.currentRoute.value.fullPath).toBe('/case/1?tab=notes')
@@ -124,7 +126,7 @@ it('opens the Cases empty state when the last accessible case disappears on a gl
   await useActiveCaseStore().refresh()
   expect(router.currentRoute.value.path).toBe('/cases')
   expect(useActiveCaseStore().activeCaseId).toBeNull()
-  expect(useActiveCaseStore().notification).toContain('No accessible cases remain')
+  expect(toasts.value.at(-1)).toContain('No accessible cases remain')
 })
 
 it('redirects legacy tasks and preserves the task dashboard when switching cases', async () => {

@@ -227,8 +227,9 @@ import { computed, onMounted, ref, useId } from 'vue'
 import api from '@/services/api'
 import { formatDateOnly } from '@/composables/dateUtils'
 import { useContextMenu } from '@/composables/useContextMenu'
+import { notifyError } from '@/utils/toast'
 
-const emit = defineEmits(['notification', 'confirmDelete'])
+const emit = defineEmits(['confirmDelete'])
 
 const PROVIDERS = [
   { text: 'OpenAI', value: 'openai', icon: 'mdi-robot' },
@@ -343,15 +344,8 @@ const save = async () => {
     )
     await loadApiKeys()
     showDialog.value = false
-    emit('notification', {
-      text: `API key ${editing.value ? 'updated' : 'added'} successfully!`,
-      color: 'success',
-    })
   } catch (err) {
-    emit('notification', {
-      text: err.response?.data?.detail || `Failed to ${action} API key`,
-      color: 'error',
-    })
+    notifyError(err.response?.data?.detail || `Failed to ${action} API key`)
   } finally {
     saving.value = false
   }
@@ -368,12 +362,8 @@ const handleDeleteApiKey = (apiKey) => {
       try {
         await api.delete(`/api/admin/configuration/api-keys/${apiKey.provider}`)
         await loadApiKeys()
-        emit('notification', { text: 'API key deleted successfully!', color: 'success' })
       } catch (err) {
-        emit('notification', {
-          text: err.response?.data?.detail || 'Failed to delete API key',
-          color: 'error',
-        })
+        notifyError(err.response?.data?.detail || 'Failed to delete API key')
       } finally {
         deleting.value = false
       }

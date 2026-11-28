@@ -258,7 +258,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHuntStore } from '@/stores/huntStore.js'
 import { huntService } from '@/services/hunt'
-import { useNotifications } from '@/composables/useNotifications'
+import { notifyError } from '@/utils/toast'
 import { formatDate } from '@/composables/dateUtils'
 import {
   calculateDuration,
@@ -277,7 +277,6 @@ import HuntStepResults from '@/components/hunts/HuntStepResults.vue'
 const route = useRoute()
 const router = useRouter()
 const huntStore = useHuntStore()
-const { showNotification } = useNotifications()
 
 const loading = ref(true)
 const execution = computed(() => {
@@ -322,10 +321,9 @@ const loadExecution = async () => {
 const handleCancelExecution = async () => {
   const owner = workflow
   try {
-    const result = await huntStore.cancelExecution(executionId.value)
-    if (result && owner?.isCurrent()) showNotification('Cancellation requested', 'info')
+    await huntStore.cancelExecution(executionId.value)
   } catch (err) {
-    if (owner?.isCurrent()) showNotification(err.message || 'Failed to cancel execution', 'error')
+    if (owner?.isCurrent()) notifyError(err.message || 'Failed to cancel execution')
   }
 }
 
@@ -338,12 +336,10 @@ const exportExecution = async (format) => {
     const artifact = await huntService.exportExecution(id, format)
     if (!owner?.isCurrent()) return
     downloadBlob(artifact, `hunt-execution-${id}.${format}`)
-    showNotification('Results exported successfully', 'success')
   } catch (error) {
     if (!owner?.isCurrent()) return
     console.error(`Failed to export ${format.toUpperCase()}:`, error)
     exportError.value = `Failed to export ${format.toUpperCase()}`
-    showNotification(`Failed to export ${format.toUpperCase()}`, 'error')
   } finally {
     if (owner?.isCurrent()) exportingPDF.value = false
   }

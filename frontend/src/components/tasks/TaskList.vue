@@ -245,7 +245,7 @@
                   :prepend-icon="TASK_PRIORITY_ICONS[opt.value]"
                   :title="opt.title"
                   :active="task.priority === opt.value"
-                  @click="setField(task, { priority: opt.value }, `Priority set to ${opt.title}`)"
+                  @click="setField(task, { priority: opt.value })"
                 />
               </v-list>
             </v-menu>
@@ -268,10 +268,7 @@
                   {{ dueLabel(task.due_date, task) || (canLead ? 'Set date' : '—') }}
                 </component>
               </template>
-              <DueDatePicker
-                :value="task.due_date"
-                @pick="setField(task, { due_date: $event }, 'Due date changed')"
-              />
+              <DueDatePicker :value="task.due_date" @pick="setField(task, { due_date: $event })" />
             </v-menu>
 
             <v-menu :disabled="!canLead">
@@ -359,14 +356,6 @@
       </template>
     </section>
 
-    <v-snackbar v-model="notice.show" :color="notice.color" location="bottom end" :timeout="6000">
-      {{ notice.text }}
-      <template #actions>
-        <v-btn v-if="notice.undo" variant="text" @click="undo">Undo</v-btn>
-        <v-btn variant="text" @click="notice.show = false">Close</v-btn>
-      </template>
-    </v-snackbar>
-
     <ConfirmationDialog ref="confirmDialog" />
   </v-card>
 </template>
@@ -387,6 +376,7 @@ import {
 } from '@/constants/tasks'
 import { dueLabel } from '@/composables/taskDates'
 import ConfirmationDialog from '@/components/ConfirmationDialog.vue'
+import { notifyError } from '@/utils/toast'
 import DueDatePicker from './DueDatePicker.vue'
 
 const props = defineProps({
@@ -419,7 +409,6 @@ const adding = ref(false)
 const quickAddInput = ref(null)
 const confirmDialog = ref(null)
 const collapsed = reactive({ [TASK_STATUS.COMPLETED]: true })
-const notice = reactive({ show: false, text: '', color: undefined, undo: null })
 const draft = reactive(blankDraft())
 
 const inScope = (task, value) =>
@@ -524,60 +513,30 @@ function errorText(error, action) {
   return error.response?.data?.detail || 'Failed to update task'
 }
 
-function notify(text, undo = null, color = undefined) {
-  Object.assign(notice, { show: true, text, color, undo })
-}
-
-async function save(call, text, revert, action = 'update') {
+async function save(call, action = 'update') {
   try {
     await call()
-    notify(text, revert)
   } catch (error) {
-    notify(errorText(error, action), null, 'error')
+    notifyError(errorText(error, action))
   }
 }
 
-function undo() {
-  const revert = notice.undo
-  notice.show = false
-  revert?.()
-}
-
 function setStatus(task, status) {
-  const previous = task.status
-  if (status === previous) return
-  return save(
-    () => taskStore.updateTaskStatus(task.id, status),
-    status === TASK_STATUS.COMPLETED
-      ? `Completed “${task.title}”`
-      : `Moved “${task.title}” to ${TASK_STATUS_LABELS[status]}`,
-    () => save(() => taskStore.updateTaskStatus(task.id, previous), 'Change undone'),
-  )
+  if (status === task.status) return
+  return save(() => taskStore.updateTaskStatus(task.id, status))
 }
 
 function toggleDone(task) {
   return setStatus(task, isDone(task) ? TASK_STATUS.NOT_STARTED : TASK_STATUS.COMPLETED)
 }
 
-function setField(task, changes, text) {
-  const previous = Object.fromEntries(Object.keys(changes).map((key) => [key, task[key]]))
-  return save(
-    () => taskStore.updateTask(task.id, changes),
-    text,
-    () => save(() => taskStore.updateTask(task.id, previous), 'Change undone'),
-  )
+function setField(task, changes) {
+  return save(() => taskStore.updateTask(task.id, changes))
 }
 
 function assign(task, userId) {
-  const previous = task.assigned_to_id ?? null
-  if (userId === previous) return
-  const name = members.value.find((user) => user.id === userId)?.username
-  return save(
-    () => taskStore.assignTask(task.id, userId),
-    name ? `Assigned “${task.title}” to ${name}` : `Unassigned “${task.title}”`,
-    () => save(() => taskStore.assignTask(task.id, previous), 'Change undone', null, 'assign'),
-    'assign',
-  )
+  if (userId === (task.assigned_to_id ?? null)) return
+  return save(() => taskStore.assignTask(task.id, userId), 'assign')
 }
 
 async function remove(task) {
@@ -588,9 +547,8 @@ async function remove(task) {
   }
   try {
     await taskStore.deleteTask(task.id)
-    notify(`Deleted “${task.title}”`)
   } catch (error) {
-    notify(error.response?.data?.detail || 'Failed to delete task', null, 'error')
+    notifyError(error.response?.data?.detail || 'Failed to delete task')
   }
 }
 
@@ -617,10 +575,9 @@ async function quickAdd() {
   adding.value = true
   try {
     await taskStore.createTask({ ...draft, title, description: '' })
-    notify(`Added “${title}”`)
     resetDraft()
   } catch (error) {
-    notify(error.response?.data?.detail || 'Failed to create task', null, 'error')
+    notifyError(error.response?.data?.detail || 'Failed to create task')
   } finally {
     adding.value = false
     await nextTick()
@@ -676,7 +633,7 @@ function rowItems(task) {
       children: TASK_PRIORITY_OPTIONS.map((opt) => ({
         title: opt.title,
         active: task.priority === opt.value,
-        action: () => setField(task, { priority: opt.value }, `Priority set to ${opt.title}`),
+        action: () => setField(task, { priority: opt.value }),
       })),
     },
     { title: 'Assign to', icon: 'mdi-account', show: canLead.value, children: assignees },

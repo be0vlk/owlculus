@@ -10,6 +10,7 @@ import {
   rightClick,
 } from '@/components/__tests__/helpers/vuetify'
 import ContextMenuHost from '@/components/ContextMenuHost.vue'
+import { toasts } from '@/utils/toast'
 import { createAppRouter } from '@/router'
 import { useAuthStore } from '@/stores/auth'
 import api from '@/services/api'
@@ -35,6 +36,7 @@ const invite = (id, role, extra = {}) => ({
   ...extra,
 })
 beforeEach(() => {
+  toasts.value = []
   localStorage.clear()
   sessionStorage.clear()
   setActivePinia(createPinia())
@@ -240,13 +242,13 @@ describe('routed Admin workspaces', () => {
     expect(document.body.textContent).not.toContain('Configuration saved successfully!')
     finish()
     await flushPromises()
-    expect(document.body.textContent).toContain('Configuration saved successfully!')
+    expect(toasts.value.at(-1)).toBe('Configuration saved successfully!')
     await prefix.setValue('NEXT')
     await flushPromises()
     adapter.mockImplementationOnce(reject)
     await button(content, 'Save Configuration').trigger('click')
     await flushPromises()
-    expect(document.body.textContent).toContain('Failed to save configuration. Please try again.')
+    expect(toasts.value.at(-1).text).toBe('Failed to save configuration. Please try again.')
     expect(prefix.element.value).toBe('NEXT')
   })
   it('updates the summary after confirming invite deletion', async () => {
@@ -335,7 +337,7 @@ describe('routed Admin workspaces', () => {
     expect(menuItems()).toEqual(['Copy invite link', 'Delete invite'])
     await pickMenuItem('Copy invite link')
     expect(writeText).toHaveBeenCalledOnce()
-    expect(document.body.textContent).toContain('Invite link copied to clipboard!')
+    expect(toasts.value.at(-1)).toBe('Invite link copied to clipboard!')
 
     await rowMenu(content, 'Investigator')
     expect(menuItems()).toEqual(['Delete invite'])

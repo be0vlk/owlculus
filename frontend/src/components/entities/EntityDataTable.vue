@@ -190,19 +190,6 @@
     </v-data-table>
 
     <ConfirmationDialog ref="confirmDialog" />
-
-    <v-snackbar
-      v-model="showError"
-      data-testid="entity-action-error"
-      color="error"
-      role="alert"
-      :timeout="6000"
-    >
-      {{ errorMessage }}
-      <template #actions>
-        <v-btn variant="text" @click="showError = false">Close</v-btn>
-      </template>
-    </v-snackbar>
   </div>
 </template>
 
@@ -213,6 +200,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { formatDate } from '@/composables/dateUtils'
 import { entityService } from '@/services/entity'
 import { downloadBlob } from '@/utils/download'
+import { notifyError } from '@/utils/toast'
 import { getErrorMessage } from '@/utils/errorMessage'
 import { useContextMenu } from '@/composables/useContextMenu'
 import ConfirmationDialog from '../ConfirmationDialog.vue'
@@ -239,8 +227,6 @@ const selected = ref([])
 const confirmDialog = ref(null)
 const deleting = ref(false)
 const exporting = ref(false)
-const showError = ref(false)
-const errorMessage = ref('')
 
 const contextMenu = useContextMenu()
 
@@ -336,7 +322,6 @@ const deleteEntities = async (targets, label) => {
     return
   }
   deleting.value = true
-  showError.value = false
   const results = await Promise.allSettled(
     targets.map((item) => entityService.deleteEntity(props.caseId, item.id)),
   )
@@ -353,8 +338,9 @@ const deleteEntities = async (targets, label) => {
   if (failedItems.length > 0) {
     const firstFailure = results.find((result) => result.status === 'rejected')
     console.error('Error deleting entities:', firstFailure.reason)
-    errorMessage.value = `${failedItems.length} ${failedItems.length === 1 ? 'entity' : 'entities'} could not be deleted: ${getErrorMessage(firstFailure.reason, 'deletion service unavailable')}`
-    showError.value = true
+    notifyError(
+      `${failedItems.length} ${failedItems.length === 1 ? 'entity' : 'entities'} could not be deleted: ${getErrorMessage(firstFailure.reason, 'deletion service unavailable')}`,
+    )
   }
 }
 
@@ -397,8 +383,7 @@ const exportEntities = async (format) => {
     downloadBlob(download, `case-${props.caseId}-entities-${date}.${format}`)
   } catch (error) {
     console.error('Error exporting entities:', error)
-    errorMessage.value = getErrorMessage(error, 'Failed to export entities')
-    showError.value = true
+    notifyError(getErrorMessage(error, 'Failed to export entities'))
   } finally {
     exporting.value = false
   }

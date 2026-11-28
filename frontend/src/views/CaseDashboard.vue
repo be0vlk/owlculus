@@ -175,19 +175,6 @@
     </div>
   </BaseDashboard>
 
-  <v-snackbar
-    v-model="snackbar.show"
-    :color="snackbar.color"
-    :timeout="snackbar.timeout"
-    location="top center"
-    :role="snackbar.color === 'error' ? 'alert' : 'status'"
-  >
-    {{ snackbar.text }}
-    <template #actions>
-      <v-btn variant="text" @click="closeNotification">Close</v-btn>
-    </template>
-  </v-snackbar>
-
   <CaseDetailsPanel
     v-if="caseData"
     v-model="showCaseDetails"
@@ -296,7 +283,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useActiveCaseStore } from '../stores/activeCase'
-import { useNotifications } from '../composables/useNotifications'
+import { notifyError } from '../utils/toast'
 import { useDialogFocusRestore } from '../composables/useDialogFocusRestore'
 import BaseDashboard from '../components/BaseDashboard.vue'
 import CaseDetailsPanel from '../components/CaseDetailsPanel.vue'
@@ -323,7 +310,6 @@ const router = useRouter()
 const authStore = useAuthStore()
 const activeCase = useActiveCaseStore()
 const caseId = computed(() => activeCase.activeCaseId)
-const { snackbar, showNotification, closeNotification } = useNotifications()
 const loading = ref(false)
 const error = ref(null)
 const caseData = ref(null)
@@ -590,10 +576,9 @@ const handleExportCase = async () => {
     const artifact = await caseService.exportCase(caseId.value)
     const safeCaseNumber = caseData.value.case_number.replace(/[\\/]/g, '-')
     downloadBlob(artifact, `${safeCaseNumber}-export.zip`)
-    showNotification('Case exported successfully', 'success')
   } catch (error) {
     console.error('Failed to export case:', error)
-    showNotification('Failed to export case', 'error')
+    notifyError('Failed to export case')
   } finally {
     exportingCase.value = false
   }

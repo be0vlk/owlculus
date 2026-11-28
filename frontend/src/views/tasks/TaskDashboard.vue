@@ -116,10 +116,6 @@
         </form>
       </v-card>
     </v-dialog>
-    <v-snackbar v-model="snackbar.show" :color="snackbar.color" :timeout="snackbar.timeout">
-      {{ snackbar.text }}
-      <template #actions><v-btn @click="snackbar.show = false">Close</v-btn></template>
-    </v-snackbar>
 
     <v-dialog aria-label="Create Task" v-model="showCreateDialog" max-width="600">
       <TaskForm :saving="loading" @cancel="showCreateDialog = false" @save="handleCreateTask" />
@@ -169,7 +165,6 @@ const {
   canUpdate,
   canSubmit,
   assigneeOptions,
-  snackbar,
   open,
   close,
   submit,

@@ -11,31 +11,12 @@
     <router-view v-else :key="workspaceKey" />
     <ContextMenuHost />
 
-    <v-snackbar
-      :model-value="!!activeCase.notification"
-      :timeout="4000"
-      @update:model-value="!$event && (activeCase.notification = '')"
-      role="status"
-      location="top center"
-    >
-      {{ activeCase.notification }}
-      <template #actions>
-        <v-btn variant="text" @click="activeCase.notification = ''">Dismiss</v-btn>
-      </template>
-    </v-snackbar>
-
-    <!-- Global session expiration notification -->
-    <v-snackbar v-model="sessionSnackbar.show" color="error" :timeout="6000" location="top center">
-      {{ sessionSnackbar.text }}
-      <template #actions>
-        <v-btn variant="text" @click="sessionSnackbar.show = false"> Close </v-btn>
-      </template>
-    </v-snackbar>
+    <v-snackbar-queue v-model="toasts" closable :timeout="5000" />
   </v-app>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import BaseDashboard from '@/components/BaseDashboard.vue'
 import Sidebar from '@/components/Sidebar.vue'
@@ -45,6 +26,7 @@ import { routeCaseId } from '@/utils/caseNavigation'
 import { useDarkMode } from '@/composables/useDarkMode'
 import FullPageLoading from '@/components/FullPageLoading.vue'
 import { useAuthStore } from '@/stores/auth'
+import { notifyError, toasts } from '@/utils/toast'
 
 useDarkMode()
 const authStore = useAuthStore()
@@ -66,13 +48,7 @@ const caseContextBlocked = computed(
 )
 authStore.init()
 
-// Global session expiration notification
-const sessionSnackbar = ref({ show: false, text: '' })
-
-const handleSessionExpired = (event) => {
-  sessionSnackbar.value.text = event.detail.message
-  sessionSnackbar.value.show = true
-}
+const handleSessionExpired = (event) => notifyError(event.detail.message)
 
 onMounted(() => {
   window.addEventListener('api:sessionExpired', handleSessionExpired)

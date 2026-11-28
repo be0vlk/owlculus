@@ -177,6 +177,7 @@
 
 <script setup>
 import { userDisplayName } from '@/utils/userDisplay'
+import { notify, notifyError } from '@/utils/toast'
 import { computed, onMounted, ref, watch } from 'vue'
 import { formatDate } from '@/composables/dateUtils'
 import { hasItems, useContextMenu } from '@/composables/useContextMenu'
@@ -185,7 +186,7 @@ import { useAuthStore } from '@/stores/auth'
 import UserModal from './UserModal.vue'
 import PasswordResetModal from './PasswordResetModal.vue'
 
-const emit = defineEmits(['notification', 'confirmDelete', 'invite', 'count'])
+const emit = defineEmits(['confirmDelete', 'invite', 'count'])
 const authStore = useAuthStore()
 
 const users = ref([])
@@ -288,10 +289,6 @@ const handleUserSaved = (user) => {
     users.value.push(user)
   }
   closeUserModal()
-  emit('notification', {
-    text: `User '${userDisplayName(user)}' saved successfully`,
-    color: 'success',
-  })
 }
 
 const resetPassword = (user) => {
@@ -306,7 +303,7 @@ const closePasswordResetModal = () => {
 
 const handlePasswordResetSaved = () => {
   closePasswordResetModal()
-  emit('notification', { text: 'Password has been reset successfully', color: 'success' })
+  notify('Password has been reset successfully')
 }
 
 const handleDeleteUser = (user) => {
@@ -319,13 +316,9 @@ const handleDeleteUser = (user) => {
       try {
         await userService.deleteUser(user.id)
         users.value = users.value.filter((u) => u.id !== user.id)
-        emit('notification', {
-          text: `User '${userDisplayName(user)}' deleted successfully`,
-          color: 'success',
-        })
       } catch (err) {
         console.error('Error deleting user:', err)
-        emit('notification', { text: 'Failed to delete user. Please try again.', color: 'error' })
+        notifyError('Failed to delete user. Please try again.')
         throw err
       }
     },

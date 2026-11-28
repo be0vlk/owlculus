@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import { toasts } from '@/utils/toast'
 import CaseTasks from '@/views/cases/CaseTasks.vue'
 import {
   button,
@@ -25,6 +26,12 @@ async function table(options) {
   return { ...flow, wrapper }
 }
 
+const lastToast = () => toasts.value.at(-1)?.text
+
+beforeEach(() => {
+  toasts.value = []
+})
+
 const has = (wrapper, label) => wrapper.find(`[aria-label="${label}"]`).exists()
 
 describe('Task list mutation integration', () => {
@@ -49,7 +56,7 @@ describe('Task list mutation integration', () => {
     expect(flow.writes()).toEqual([])
   })
 
-  it('waits for status acknowledgement, preserves a rejection, retries, and undoes', async () => {
+  it('waits for status acknowledgement, preserves a rejection, and retries', async () => {
     const flow = await table()
     await button(flow.wrapper, 'Update status for Review evidence').trigger('click')
     await flushPromises()
@@ -63,10 +70,9 @@ describe('Task list mutation integration', () => {
       data: null,
     })
     expect(flow.store.currentTask.status).toBe('not_started')
-    expect(document.body.textContent).not.toContain('Completed “Review evidence”')
     pending.resolve({ status: 500, detail: 'Status service unavailable' })
     await flushPromises()
-    expect(document.body.textContent).toContain('Status service unavailable')
+    expect(lastToast()).toContain('Status service unavailable')
     expect(flow.store.tasks[0].status).toBe('not_started')
 
     flow.mutations.push({ data: taskRecord({ status: 'completed' }) })
@@ -75,28 +81,7 @@ describe('Task list mutation integration', () => {
     expect(flow.writes()[1].params).toEqual({ status: 'completed' })
     expect(flow.store.currentTask.status).toBe('completed')
     expect(flow.store.tasks[0].status).toBe('completed')
-    expect(document.body.textContent).toContain('Completed “Review evidence”')
-  })
-
-  it('reverts a status change from the undo action', async () => {
-    const flow = await table()
-    flow.mutations.push({ data: taskRecord({ status: 'in_progress' }) })
-    await button(flow.wrapper, 'Update status for Review evidence').trigger('click')
-    await flushPromises()
-    await menuItem('In Progress')
-    expect(document.body.textContent).toContain('Moved “Review evidence” to In Progress')
-    flow.mutations.push({ data: taskRecord() })
-    const undo = [...document.querySelectorAll('.v-snackbar button')].find(
-      (item) => item.textContent.trim() === 'Undo',
-    )
-    undo.click()
-    await flushPromises()
-    expect(flow.writes().map((write) => write.params)).toEqual([
-      { status: 'in_progress' },
-      { status: 'not_started' },
-    ])
-    expect(flow.store.tasks[0].status).toBe('not_started')
-    expect(document.body.textContent).toContain('Change undone')
+    expect(toasts.value).toHaveLength(1)
   })
 
   it.each([403, 500])(
@@ -112,7 +97,7 @@ describe('Task list mutation integration', () => {
       await menuItem('new-owner')
       expect(flow.store.tasks[0].assigned_to_id).toBe(9)
       expect(flow.store.currentTask.assigned_to_id).toBe(9)
-      expect(document.body.textContent).toContain(
+      expect(lastToast()).toContain(
         status === 403 ? 'Only admins and case leads can assign tasks.' : 'Assignment unavailable',
       )
       const saved = taskRecord({
@@ -131,7 +116,6 @@ describe('Task list mutation integration', () => {
         data: null,
         params: { user_id: 10 },
       })
-      expect(document.body.textContent).toContain('Assigned “Review evidence” to new-owner')
       flow.mutations.push({ data: taskRecord({ assigned_to_id: null, assigned_to: null }) })
       await button(flow.wrapper, 'Assign Review evidence').trigger('click')
       await flushPromises()
@@ -148,7 +132,7 @@ describe('Task list mutation integration', () => {
     await flushPromises()
     flow.mutations.push({ status: 403, detail: 'Forbidden' })
     await menuItem('Blocked')
-    expect(document.body.textContent).toContain('You do not have permission to update this task')
+    expect(lastToast()).toContain('You do not have permission to update this task')
     expect(flow.store.tasks[0]).toEqual(taskRecord())
     expect(flow.store.currentTask).toEqual(taskRecord())
   })
@@ -185,7 +169,7 @@ describe('Task list mutation integration', () => {
     flow.mutations.push({ status: 500, detail: 'Create unavailable' })
     await flow.wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(document.body.textContent).toContain('Create unavailable')
+    expect(lastToast()).toContain('Create unavailable')
     expect(input.element.value).toBe('Pull WHOIS history')
     flow.mutations.push({ data: taskRecord({ id: 44, title: 'Pull WHOIS history' }) })
     await flow.wrapper.get('form').trigger('submit')
@@ -239,7 +223,7 @@ describe('Task list mutation integration', () => {
     await flushPromises()
     expect(flow.store.tasks).toHaveLength(2)
     expect(flow.store.currentTask).toEqual(taskRecord())
-    expect(document.body.textContent).toContain('Deletion unavailable')
+    expect(lastToast()).toContain('Deletion unavailable')
     await button(flow.wrapper, 'Delete Review evidence').trigger('click')
     await flushPromises()
     flow.mutations.push({ data: { message: 'Deleted' } })
@@ -310,7 +294,7 @@ describe('Task row context menu', () => {
     expect(flow.wrapper.text()).toContain('Read the report')
   })
 
-  it('ticks the current status, saves the picked one, and undoes it', async () => {
+  it('ticks the current status and saves the picked one', async () => {
     const flow = await table()
     rightClick(taskRow(flow.wrapper, 'Review evidence'))
     await flushPromises()
@@ -318,17 +302,9 @@ describe('Task row context menu', () => {
     expect(tickedItems()).toEqual(['Not Started'])
     flow.mutations.push({ data: taskRecord({ status: 'in_progress' }) })
     await menuItem('In Progress')
-    expect(document.body.textContent).toContain('Moved “Review evidence” to In Progress')
-    flow.mutations.push({ data: taskRecord() })
-    ;[...document.querySelectorAll('.v-snackbar button')]
-      .find((item) => item.textContent.trim() === 'Undo')
-      .click()
-    await flushPromises()
-    expect(flow.writes().map((write) => write.params)).toEqual([
-      { status: 'in_progress' },
-      { status: 'not_started' },
-    ])
-    expect(flow.store.tasks[0].status).toBe('not_started')
+    expect(flow.writes().map((write) => write.params)).toEqual([{ status: 'in_progress' }])
+    expect(flow.store.tasks[0].status).toBe('in_progress')
+    expect(toasts.value).toEqual([])
   })
 
   it('sets priority and assignee from submenus that tick the current value', async () => {
@@ -339,7 +315,6 @@ describe('Task row context menu', () => {
     expect(tickedItems()).toEqual(['Medium'])
     flow.mutations.push({ data: taskRecord({ priority: 'high' }) })
     await menuItem('High')
-    expect(document.body.textContent).toContain('Priority set to High')
 
     rightClick(taskRow(flow.wrapper, 'Review evidence'))
     await flushPromises()
@@ -353,7 +328,7 @@ describe('Task row context menu', () => {
       { method: 'put', url: '/api/tasks/42', params: undefined, data: { priority: 'high' } },
       { method: 'post', url: '/api/tasks/42/assign', params: { user_id: 10 }, data: null },
     ])
-    expect(document.body.textContent).toContain('Assigned “Review evidence” to new-owner')
+    expect(toasts.value).toEqual([])
   })
 
   it('opens the row due date picker from Due date…', async () => {

@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mountWithVuetify } from './helpers/vuetify'
 import StrixySettingsCard from '../StrixySettingsCard.vue'
 import api from '@/services/api'
+import { toasts } from '@/utils/toast'
 
 vi.mock('@/services/api', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
 
@@ -36,7 +37,10 @@ async function mountCard(data = settings) {
 }
 
 describe('StrixySettingsCard', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    toasts.value = []
+    vi.clearAllMocks()
+  })
 
   it('populates the fields from the loaded settings', async () => {
     const wrapper = await mountCard({
@@ -100,7 +104,8 @@ describe('StrixySettingsCard', () => {
       reasoning_effort: 'max',
     })
     expect(api.put.mock.calls[0][1]).not.toHaveProperty('api_key')
-    expect(wrapper.emitted('notification').at(-1)[0].color).toBe('success')
+    expect(toasts.value).toEqual(['Strixy settings saved successfully!'])
+    toasts.value = []
 
     await select(wrapper, 'Reasoning effort').vm.$emit('update:modelValue', 'low')
     await flushPromises()
@@ -108,10 +113,7 @@ describe('StrixySettingsCard', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await button(wrapper, 'Save Settings').trigger('click')
     await flushPromises()
-    expect(wrapper.emitted('notification').at(-1)[0]).toEqual({
-      text: 'bad effort',
-      color: 'error',
-    })
+    expect(toasts.value).toEqual([{ text: 'bad effort', color: 'error', role: 'alert' }])
   })
 
   it('shows a retry alert when loading fails', async () => {

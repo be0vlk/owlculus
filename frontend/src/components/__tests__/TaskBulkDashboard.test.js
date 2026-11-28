@@ -56,7 +56,6 @@ describe('Task dashboard bulk actions', () => {
     ])
     expect(flow.store.currentTask.status).toBe('completed')
     expect(flow.store.tasks.every((task) => task.status === 'completed')).toBe(true)
-    expect(document.body.textContent).toContain('2 Tasks updated')
     expect(flow.wrapper.text()).not.toContain('Tasks selected')
     expect(flow.errors).toEqual([])
   })
@@ -243,7 +242,6 @@ it('holds pending state through the HTTP response and blocks repeated keyboard c
   expect(button(flow.wrapper, 'Bulk Update Status').attributes('disabled')).toBeDefined()
   pending.resolve({ data: flow.records.map((task) => ({ ...task, assigned_to_id: null })) })
   await flushPromises()
-  expect(document.body.textContent).toContain('2 Tasks updated')
 })
 
 it('prunes selection when searching, refreshing, or clearing Case context', async () => {
@@ -281,7 +279,6 @@ it.each(['case', 'logout', 'unmount'])('ignores late responses after %s', async 
   await flushPromises()
   expect(flow.store.tasks).toEqual([other])
   expect(flow.store.currentTask).toEqual(other)
-  expect(document.body.textContent).not.toContain('Tasks updated')
   expect(flow.writes()[0].data.task_ids).toEqual([42, 43])
 })
 
@@ -339,7 +336,6 @@ it.each(['success', 'error'])(
     expect(flow.store.tasks[0].status).toBe('not_started')
     expect(flow.store.error).toBeNull()
     expect(document.body.textContent).not.toContain('Old failure')
-    expect(document.body.textContent).not.toContain('Tasks updated')
   },
 )
 

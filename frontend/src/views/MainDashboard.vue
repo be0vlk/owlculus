@@ -159,19 +159,6 @@
     @close="isNewCaseModalOpen = false"
     @created="handleCaseCreated"
   />
-
-  <v-snackbar
-    v-model="snackbar.show"
-    :color="snackbar.color"
-    :timeout="snackbar.timeout"
-    location="top right"
-    :role="snackbar.color === 'error' ? 'alert' : 'status'"
-  >
-    {{ snackbar.text }}
-    <template #actions>
-      <v-btn variant="text" @click="closeNotification"> Close </v-btn>
-    </template>
-  </v-snackbar>
 </template>
 
 <script setup>
@@ -179,7 +166,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import BaseDashboard from '../components/BaseDashboard.vue'
 import NewCaseModal from '../components/NewCaseModal.vue'
 import { formatDate } from '../composables/dateUtils'
-import { useNotifications } from '../composables/useNotifications'
+import { notify } from '../utils/toast'
 import { useRoute, useRouter } from 'vue-router'
 import { useActiveCaseStore } from '../stores/activeCase'
 import { useAuthStore } from '../stores/auth'
@@ -191,7 +178,6 @@ const router = useRouter()
 const activeCase = useActiveCaseStore()
 const authStore = useAuthStore()
 const clientsStore = useClientsStore()
-const { snackbar, showNotification, closeNotification } = useNotifications()
 
 const loading = ref(true)
 const error = ref(null)
@@ -300,14 +286,10 @@ const handleCaseCreated = async (newCase, { assignmentWarning } = {}) => {
   await loadData()
   isNewCaseModalOpen.value = false
   if (assignmentWarning) {
-    showNotification(
+    notify(
       `Case "${newCase?.case_number || 'New case'}" was created, but ${assignmentWarning}. Manage the case users to retry.`,
-      'warning',
     )
-  } else {
-    showNotification(`Case "${newCase?.case_number || 'New case'}" created successfully`)
   }
-  activeCase.notification = snackbar.value.text
   await activeCase.select(newCase.id, { overview: true })
 }
 

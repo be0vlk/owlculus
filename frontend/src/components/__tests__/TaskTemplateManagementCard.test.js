@@ -4,6 +4,7 @@ import { menuItems, mountWithVuetify, pickMenuItem, rightClick } from './helpers
 import ContextMenuHost from '../ContextMenuHost.vue'
 import TaskTemplateManagementCard from '../TaskTemplateManagementCard.vue'
 import { taskService } from '@/services/task'
+import { toasts } from '@/utils/toast'
 
 vi.mock('@/services/task', () => ({
   taskService: {
@@ -31,6 +32,7 @@ const button = (name) =>
 const dialogInputs = () => body().findAll('.v-overlay__content input')
 
 beforeEach(() => {
+  toasts.value = []
   vi.clearAllMocks()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   taskService.getTemplates.mockResolvedValue([existing()])
@@ -75,7 +77,7 @@ it('creates a template from a blank form and rejects an existing name', async ()
     is_active: true,
     definition_json: { fields: [] },
   })
-  expect(wrapper.emitted('notification').at(-1)[0].color).toBe('success')
+  expect(toasts.value).toEqual([])
   expect(wrapper.text()).toContain('Triage')
 
   await button('Add Template').trigger('click')

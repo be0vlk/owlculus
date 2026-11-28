@@ -14,6 +14,7 @@ import {
   rightClick,
 } from '@/components/__tests__/helpers/vuetify'
 import { downloadBlob } from '@/utils/download'
+import { toasts } from '@/utils/toast'
 import { entityService } from '@/services/entity'
 
 vi.mock('@/utils/download', () => ({ downloadBlob: vi.fn() }))
@@ -69,11 +70,6 @@ const DialogStub = defineComponent({
   props: { modelValue: Boolean },
   template: '<section v-if="modelValue" role="dialog" v-bind="$attrs"><slot /></section>',
 })
-const SnackbarStub = defineComponent({
-  inheritAttrs: false,
-  props: { modelValue: Boolean },
-  template: '<div v-if="modelValue" v-bind="$attrs"><slot /><slot name="actions" /></div>',
-})
 const AlertStub = defineComponent({ template: '<div role="alert"><slot /></div>' })
 
 const global = {
@@ -99,7 +95,6 @@ const global = {
     VCardActions: PassthroughStub,
     VDivider: PassthroughStub,
     VAlert: AlertStub,
-    VSnackbar: SnackbarStub,
     VSkeletonLoader: PassthroughStub,
   },
 }
@@ -138,6 +133,7 @@ const confirmDeletion = async (wrapper) => {
 
 describe('EntityDataTable exports', () => {
   beforeEach(() => {
+    toasts.value = []
     vi.clearAllMocks()
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
@@ -184,14 +180,13 @@ describe('EntityDataTable exports', () => {
     await wrapper.get('[data-testid="export-csv"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="entity-action-error"]').text()).toContain(
-      'The export service is unavailable',
-    )
+    expect(toasts.value.at(-1).text).toContain('The export service is unavailable')
   })
 })
 
 describe('EntityDataTable workflow', () => {
   beforeEach(() => {
+    toasts.value = []
     vi.clearAllMocks()
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
@@ -234,9 +229,7 @@ describe('EntityDataTable workflow', () => {
     await wrapper.get('[aria-label="Delete Needle Person"]').trigger('click')
     await confirmDeletion(wrapper)
 
-    expect(wrapper.get('[data-testid="entity-action-error"]').text()).toContain(
-      'The entity is still referenced by evidence',
-    )
+    expect(toasts.value.at(-1).text).toContain('The entity is still referenced by evidence')
     expect(wrapper.emitted('deleted')).toBeUndefined()
   })
 
@@ -272,7 +265,7 @@ describe('EntityDataTable workflow', () => {
       [42, remainingEntity.id],
     ])
     expect(wrapper.emitted('deleted')).toEqual([[[matchingEntity]]])
-    expect(wrapper.get('[data-testid="entity-action-error"]').text()).toContain(
+    expect(toasts.value.at(-1).text).toContain(
       '1 entity could not be deleted: Deletion service unavailable',
     )
     expect(wrapper.findComponent(DataTableStub).props('items')).toEqual([remainingEntity])

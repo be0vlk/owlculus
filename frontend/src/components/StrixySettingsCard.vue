@@ -139,8 +139,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import api from '@/services/api'
-
-const emit = defineEmits(['notification'])
+import { notify, notifyError } from '@/utils/toast'
 
 const base = '/api/admin/configuration/strixy'
 const efforts = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -321,13 +320,10 @@ const save = async () => {
   try {
     apply((await api.put(base, withKey())).data)
     apiKey.value = ''
-    emit('notification', { text: 'Strixy settings saved successfully!', color: 'success' })
+    notify('Strixy settings saved successfully!')
   } catch (error) {
     console.error('Error saving Strixy settings:', error)
-    emit('notification', {
-      text: errorText(error, 'Failed to save Strixy settings. Please try again.'),
-      color: 'error',
-    })
+    notifyError(errorText(error, 'Failed to save Strixy settings. Please try again.'))
   } finally {
     loading.value = false
   }

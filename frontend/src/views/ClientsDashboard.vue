@@ -141,18 +141,6 @@
     @close="isClientModalOpen = false"
     @saved="handleClientSaved"
   />
-
-  <v-snackbar
-    v-model="snackbar.show"
-    :color="snackbar.color"
-    :timeout="snackbar.timeout"
-    location="top right"
-  >
-    {{ snackbar.text }}
-    <template #actions>
-      <v-btn variant="text" @click="closeNotification"> Close </v-btn>
-    </template>
-  </v-snackbar>
 </template>
 
 <script setup>
@@ -162,13 +150,12 @@ import BaseDashboard from '../components/BaseDashboard.vue'
 import ClientModal from '../components/ClientModal.vue'
 import { formatDate } from '../composables/dateUtils'
 import { useContextMenu } from '../composables/useContextMenu'
-import { useNotifications } from '../composables/useNotifications'
+import { notifyError } from '../utils/toast'
 import { clientService } from '../services/client'
 import { useClientsStore } from '../stores/clients'
 
 const clientsStore = useClientsStore()
 const { clients } = storeToRefs(clientsStore)
-const { snackbar, showNotification, closeNotification } = useNotifications()
 
 const loading = ref(true)
 const error = ref(null)
@@ -206,8 +193,6 @@ const openClientModal = (client = null) => {
 
 const handleClientSaved = (client) => {
   clientsStore.upsert(client)
-  const action = selectedClient.value ? 'updated' : 'created'
-  showNotification(`Client "${client.name}" ${action} successfully`)
 }
 
 const handleRowDoubleClick = (event, { item }) => {
@@ -227,10 +212,9 @@ const handleDelete = async (client) => {
   try {
     await clientService.deleteClient(client.id)
     clientsStore.remove(client.id)
-    showNotification(`Client "${client.name}" deleted successfully`)
   } catch (error) {
     console.error('Error deleting client:', error)
-    showNotification('Failed to delete client. Please try again.', 'error')
+    notifyError('Failed to delete client. Please try again.')
   }
 }
 

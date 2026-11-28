@@ -1,9 +1,10 @@
 import { defineComponent } from 'vue'
 import { flushPromises, shallowMount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import MainDashboard from '../MainDashboard.vue'
 import { createTestVuetify } from '@/components/__tests__/helpers/vuetify'
+import { toasts } from '@/utils/toast'
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), selectCase: vi.fn() }))
 
@@ -34,13 +35,13 @@ const NewCaseModalStub = defineComponent({
     @click="$emit('created', { id: 42, case_number: 'CASE-042' }, { assignmentWarning: '1 user assignment failed: unavailable' })"
   >Complete</button>`,
 })
-const SnackbarStub = defineComponent({
-  props: { modelValue: Boolean, color: String },
-  template: '<div v-if="modelValue" data-testid="notification" :data-color="color"><slot /></div>',
-})
 const PassthroughStub = defineComponent({ template: '<div><slot /></div>' })
 
 describe('MainDashboard case creation', () => {
+  beforeEach(() => {
+    toasts.value = []
+  })
+
   it('refreshes the dashboard and warns when a created case has incomplete assignments', async () => {
     const wrapper = shallowMount(MainDashboard, {
       global: {
@@ -48,7 +49,6 @@ describe('MainDashboard case creation', () => {
         stubs: {
           BaseDashboard: BaseDashboardStub,
           NewCaseModal: NewCaseModalStub,
-          VSnackbar: SnackbarStub,
           VBtn: PassthroughStub,
         },
       },
@@ -61,11 +61,10 @@ describe('MainDashboard case creation', () => {
     await flushPromises()
     expect(mocks.refresh).toHaveBeenCalledOnce()
     expect(mocks.selectCase).toHaveBeenCalledWith(42, { overview: true })
-    const notification = wrapper.get('[data-testid="notification"]')
-    expect(notification.attributes('data-color')).toBe('warning')
-    expect(notification.text()).toContain(
+    expect(toasts.value).toHaveLength(1)
+    expect(toasts.value[0]).toContain(
       'Case "CASE-042" was created, but 1 user assignment failed: unavailable',
     )
-    expect(notification.text()).toContain('Manage the case users to retry.')
+    expect(toasts.value[0]).toContain('Manage the case users to retry.')
   })
 })

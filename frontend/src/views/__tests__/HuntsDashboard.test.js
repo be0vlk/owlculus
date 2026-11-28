@@ -23,9 +23,7 @@ vi.mock('@/services/hunt', () => ({
 vi.mock('@/services/case', () => ({ caseService: { getCases: vi.fn() } }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 const notifications = vi.hoisted(() => ({ show: vi.fn() }))
-vi.mock('@/composables/useNotifications', () => ({
-  useNotifications: () => ({ showNotification: notifications.show }),
-}))
+vi.mock('@/utils/toast', () => ({ notifyError: notifications.show }))
 const cases = [{ id: 1 }, { id: 2 }]
 const execution = (id, case_id) => ({ id, case_id, status: 'completed', created_at: '2026-01-01' })
 const mountDashboard = (stubs = {}) =>
@@ -550,7 +548,7 @@ it('retains the submission dialog after a real failure and permits an explicit r
   expect(huntService.executeHunt).toHaveBeenCalledTimes(2)
   expect(modal.props('modelValue')).toBe(false)
   expect(modal.props('error')).toBeNull()
-  expect(notifications.show).toHaveBeenLastCalledWith('Hunt "Lookup" accepted', 'success')
+  expect(notifications.show).not.toHaveBeenCalled()
   wrapper.unmount()
 })
 
@@ -577,6 +575,7 @@ it('shares dashboard cancellation pending and failure feedback and continues obs
   await flushPromises()
   expect(card().props('cancelling')).toBe(false)
   expect(wrapper.get('[role="alert"]').text()).toContain('Cancellation unavailable')
+  expect(notifications.show).toHaveBeenCalledWith('Cancellation unavailable')
   huntService.cancelExecution.mockResolvedValue({
     execution_id: 10,
     status: 'cancelling',
@@ -586,7 +585,7 @@ it('shares dashboard cancellation pending and failure feedback and continues obs
   await flushPromises()
   expect(card().props('execution').status).toBe('cancelling')
   expect(wrapper.text()).not.toContain('Cancellation unavailable')
-  expect(notifications.show).toHaveBeenLastCalledWith('Cancellation requested', 'info')
+  expect(notifications.show).toHaveBeenCalledOnce()
   const terminal = {
     ...initial,
     status: 'completed',

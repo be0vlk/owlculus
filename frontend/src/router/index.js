@@ -3,6 +3,7 @@ import taskService from '../services/task'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useActiveCaseStore } from '../stores/activeCase'
+import { notify } from '../utils/toast'
 import { caseLocation, routeCaseId } from '../utils/caseNavigation'
 
 export const routes = [
@@ -222,7 +223,7 @@ export function createAppRouter(history = createWebHistory(), appRoutes = routes
         try {
           const record = await recordRoute.load(to.params.id)
           if (!activeCase.accessibleCases.some((item) => item.id === record.case_id)) {
-            activeCase.notification = `This ${recordRoute.label}’s case is unavailable.`
+            notify(`This ${recordRoute.label}’s case is unavailable.`)
             next('/cases')
             return
           }
@@ -237,7 +238,9 @@ export function createAppRouter(history = createWebHistory(), appRoutes = routes
             return
           }
         } catch {
-          activeCase.notification = `Unable to open this ${recordRoute.label}. It may be unavailable or you may not have access.`
+          notify(
+            `Unable to open this ${recordRoute.label}. It may be unavailable or you may not have access.`,
+          )
           next('/cases')
           return
         }

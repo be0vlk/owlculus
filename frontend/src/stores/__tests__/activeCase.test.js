@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { caseService } from '../../services/case'
+import { toasts } from '../../utils/toast'
 import { useActiveCaseStore, ACTIVE_CASE_STORAGE_KEY } from '../activeCase'
 
 vi.mock('../../services/case', () => ({ caseService: { getCases: vi.fn() } }))
@@ -20,6 +21,7 @@ const newer = {
 }
 
 beforeEach(() => {
+  toasts.value = []
   setActivePinia(createPinia())
   localStorage.clear()
   vi.restoreAllMocks()
@@ -54,7 +56,7 @@ it('notifies and falls back to newest for an invalid URL even with a valid prefe
   const store = useActiveCaseStore()
   await store.initialize('999')
   expect(store.activeCaseId).toBe(2)
-  expect(store.notification).toContain('unavailable')
+  expect(toasts.value.at(-1)).toContain('unavailable')
 })
 
 it('blocks requests during resolution, tolerates storage failures, and exposes an empty state', async () => {
@@ -83,7 +85,7 @@ it('blocks requests during resolution, tolerates storage failures, and exposes a
   await store.refresh()
   expect(store.activeCaseId).toBeNull()
   expect(store.ready).toBe(true)
-  expect(store.notification).toContain('No accessible cases remain')
+  expect(toasts.value.at(-1)).toContain('No accessible cases remain')
 })
 
 it('keeps lifecycle changes selected but recovers after removal', async () => {
@@ -92,12 +94,12 @@ it('keeps lifecycle changes selected but recovers after removal', async () => {
   caseService.getCases.mockResolvedValue([older, { ...newer, status: 'Closed' }])
   await store.refresh()
   expect(store.activeCase.status).toBe('Closed')
-  expect(store.notification).toBe('')
+  expect(toasts.value).toEqual([])
   caseService.getCases.mockResolvedValue([older])
   await store.refresh()
   expect(store.activeCaseId).toBe(1)
   expect(localStorage.getItem(ACTIVE_CASE_STORAGE_KEY)).toBe('1')
-  expect(store.notification).toContain('unavailable')
+  expect(toasts.value.at(-1)).toContain('unavailable')
 })
 
 it('ignores an in-flight response from a logged-out session', async () => {

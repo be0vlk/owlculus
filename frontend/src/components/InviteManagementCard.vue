@@ -194,8 +194,9 @@ import { formatDate } from '@/composables/dateUtils'
 import { useContextMenu } from '@/composables/useContextMenu'
 import { inviteService } from '@/services/invite'
 import NewInviteModal from './NewInviteModal.vue'
+import { notify, notifyError } from '@/utils/toast'
 
-const emit = defineEmits(['notification', 'confirmDelete', 'count'])
+const emit = defineEmits(['confirmDelete', 'count'])
 
 const invites = ref([])
 const loading = ref(true)
@@ -284,9 +285,9 @@ const rowItems = (invite) => [
 const handleCopyInviteLink = async (invite) => {
   try {
     await navigator.clipboard.writeText(`${window.location.origin}/register?token=${invite.token}`)
-    emit('notification', { text: 'Invite link copied to clipboard!', color: 'success' })
+    notify('Invite link copied to clipboard!')
   } catch {
-    emit('notification', { text: 'Failed to copy invite link', color: 'error' })
+    notifyError('Failed to copy invite link')
   }
 }
 
@@ -298,9 +299,8 @@ const handleDeleteInvite = (invite) => {
       try {
         await inviteService.deleteInvite(invite.id)
         invites.value = invites.value.filter((i) => i.id !== invite.id)
-        emit('notification', { text: 'Invite deleted successfully', color: 'success' })
       } catch (err) {
-        emit('notification', { text: 'Failed to delete invite. Please try again.', color: 'error' })
+        notifyError('Failed to delete invite. Please try again.')
         throw err
       }
     },
@@ -312,12 +312,9 @@ const handleCleanupExpiredInvites = async () => {
   try {
     const result = await inviteService.cleanupExpiredInvites()
     await loadInvites()
-    emit('notification', {
-      text: `Cleaned up ${result.deleted_count || 0} expired invites`,
-      color: 'success',
-    })
+    notify(`Cleaned up ${result.deleted_count || 0} expired invites`)
   } catch (err) {
-    emit('notification', { text: 'Failed to cleanup expired invites', color: 'error' })
+    notifyError('Failed to cleanup expired invites')
     console.error('Error cleaning up expired invites:', err)
   } finally {
     cleanupLoading.value = false
@@ -327,7 +324,6 @@ const handleCleanupExpiredInvites = async () => {
 const handleInviteCreated = (invite) => {
   invites.value.unshift(invite)
   showNewInviteModal.value = false
-  emit('notification', { text: 'Invite generated successfully!', color: 'success' })
 }
 
 onMounted(loadInvites)

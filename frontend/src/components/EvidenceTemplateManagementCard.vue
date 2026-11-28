@@ -29,10 +29,6 @@
 
     <v-alert v-if="saveError" :text="saveError" class="ma-4" type="error" variant="tonal" />
 
-    <v-alert v-if="saveSuccess" class="ma-4" closable type="success" variant="tonal">
-      Templates saved successfully!
-    </v-alert>
-
     <div v-if="!loading && !error">
       <div class="pa-4 pb-0">
         <v-tabs v-model="activeTab" bg-color="surface" class="mb-4">
@@ -98,12 +94,12 @@
 import { ref, onMounted } from 'vue'
 import { systemService } from '@/services/system'
 import FolderEditor from './FolderEditor.vue'
+import { notify } from '@/utils/toast'
 
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
 const saveError = ref('')
-const saveSuccess = ref(false)
 const activeTab = ref('Company')
 const templates = ref({})
 
@@ -128,14 +124,10 @@ const loadTemplates = async () => {
 
 const saveTemplates = async () => {
   saving.value = true
-  saveSuccess.value = false
   saveError.value = ''
   try {
     await systemService.updateEvidenceFolderTemplates(templates.value)
-    saveSuccess.value = true
-    setTimeout(() => {
-      saveSuccess.value = false
-    }, 3000)
+    notify('Templates saved successfully!')
   } catch (err) {
     saveError.value = 'Failed to save templates'
     console.error('Error saving templates:', err)

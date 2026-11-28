@@ -7,6 +7,7 @@ import * as directives from 'vuetify/directives'
 
 import CaseDashboard from '../CaseDashboard.vue'
 import { createTestVuetify } from '@/components/__tests__/helpers/vuetify'
+import { toasts } from '@/utils/toast'
 
 enableAutoUnmount(afterEach)
 
@@ -85,11 +86,6 @@ const ButtonStub = defineComponent({
   template:
     '<button v-bind="$attrs" :data-loading="String(loading)" @click="$emit(\'click\')"><slot /></button>',
 })
-const SnackbarStub = defineComponent({
-  props: { modelValue: Boolean, color: String },
-  template:
-    '<div v-if="modelValue" data-testid="case-export-notification" :data-color="color"><slot /></div>',
-})
 const CaseTabsStub = defineComponent({
   props: { modelValue: String },
   emits: ['update:modelValue'],
@@ -128,7 +124,6 @@ const mountDashboard = async (global = {}, keyedWorkspace = false) => {
         VCardTitle: PassthroughStub,
         VRow: PassthroughStub,
         VCol: PassthroughStub,
-        VSnackbar: SnackbarStub,
         VTabs: CaseTabsStub,
         CaseDetail: CaseDetailStub,
         EditCaseModal: EditCaseModalStub,
@@ -207,6 +202,7 @@ function editingControls(wrapper) {
 
 describe('CaseDashboard', () => {
   beforeEach(() => {
+    toasts.value = []
     vi.clearAllMocks()
     mocks.route.query = {}
     mocks.activeCase.activeCaseId = 42
@@ -245,9 +241,7 @@ describe('CaseDashboard', () => {
     await flushPromises()
 
     expect(mocks.downloadBlob).toHaveBeenCalledWith(artifact, 'CASE-042-export.zip')
-    const notification = wrapper.get('[data-testid="case-export-notification"]')
-    expect(notification.text()).toContain('Case exported successfully')
-    expect(notification.attributes('data-color')).toBe('success')
+    expect(toasts.value).toEqual([])
     expect(exportButton.attributes('data-loading')).toBe('false')
   })
 
@@ -260,9 +254,7 @@ describe('CaseDashboard', () => {
     await flushPromises()
 
     expect(mocks.downloadBlob).not.toHaveBeenCalled()
-    const notification = wrapper.get('[data-testid="case-export-notification"]')
-    expect(notification.text()).toContain('Failed to export case')
-    expect(notification.attributes('data-color')).toBe('error')
+    expect(toasts.value).toEqual([{ text: 'Failed to export case', color: 'error', role: 'alert' }])
   })
 
   it('opens a valid tab from the URL and preserves tab changes in navigation state', async () => {

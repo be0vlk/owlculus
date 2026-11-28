@@ -25,9 +25,7 @@ vi.mock('@/services/hunt', () => ({
   },
 }))
 const notifications = vi.hoisted(() => ({ show: vi.fn() }))
-vi.mock('@/composables/useNotifications', () => ({
-  useNotifications: () => ({ showNotification: notifications.show }),
-}))
+vi.mock('@/utils/toast', () => ({ notify: vi.fn(), notifyError: notifications.show }))
 
 const detail = (id = 7, caseId = 1, status = 'running', extra = {}) => ({
   id,

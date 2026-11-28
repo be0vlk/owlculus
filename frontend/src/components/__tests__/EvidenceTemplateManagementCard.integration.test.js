@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import EvidenceTemplateManagementCard from '../EvidenceTemplateManagementCard.vue'
 import api from '../../services/api'
 import { mountWithVuetify } from './helpers/vuetify'
+import { toasts } from '@/utils/toast'
 
 const url = '/api/admin/configuration/evidence-templates'
 const folder = (name, subfolders = [], description = '') => ({ name, description, subfolders })
@@ -30,6 +31,7 @@ let saved
 let templates
 
 beforeEach(() => {
+  toasts.value = []
   localStorage.clear()
   sessionStorage.clear()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -151,7 +153,7 @@ describe('Evidence folder template management over HTTP', () => {
         },
       },
     ])
-    expect(wrapper.text()).toContain('Templates saved successfully!')
+    expect(toasts.value).toEqual(['Templates saved successfully!'])
   })
 
   it('disables repeated saves and waits for acknowledgement before success', async () => {
@@ -170,13 +172,11 @@ describe('Evidence folder template management over HTTP', () => {
     save.element.click()
     await flushPromises()
     expect(adapter.mock.calls.filter(([config]) => config.method === 'put')).toHaveLength(1)
-    expect(wrapper.text()).not.toContain('Templates saved successfully!')
+    expect(toasts.value).toEqual([])
     finish()
     await flushPromises()
     expect(button(wrapper, 'Save Changes').element.disabled).toBe(false)
-    expect(wrapper.text()).toContain('Templates saved successfully!')
-    await vi.advanceTimersByTimeAsync(3000)
-    expect(wrapper.text()).not.toContain('Templates saved successfully!')
+    expect(toasts.value).toEqual(['Templates saved successfully!'])
   })
 
   it('exposes a failed save without success and allows resubmitting the retained draft', async () => {
@@ -186,13 +186,13 @@ describe('Evidence folder template management over HTTP', () => {
     await button(wrapper, 'Save Changes').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Failed to save templates')
-    expect(wrapper.text()).not.toContain('Templates saved successfully!')
+    expect(toasts.value).toEqual([])
     expect(button(wrapper, 'Save Changes').element.disabled).toBe(false)
     await button(wrapper, 'Save Changes').trigger('click')
     await flushPromises()
     expect(saved[0].templates.Company.folders[0].name).toBe('Retained draft')
     expect(row(wrapper, 'Retained draft')).toBeDefined()
-    expect(wrapper.text()).toContain('Templates saved successfully!')
+    expect(toasts.value).toEqual(['Templates saved successfully!'])
   })
 
   // Defect: .scratch/frontend-test-coverage-defects/issues/04-templates-save-retry-discards-draft.md

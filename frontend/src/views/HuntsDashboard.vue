@@ -167,7 +167,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useHuntStore } from '@/stores/huntStore.js'
-import { useNotifications } from '@/composables/useNotifications'
+import { notifyError } from '@/utils/toast'
 import BaseDashboard from '@/components/BaseDashboard.vue'
 import HuntCatalog from '@/components/hunts/HuntCatalog.vue'
 import HuntProgressCard from '@/components/hunts/HuntProgressCard.vue'
@@ -181,7 +181,6 @@ const authStore = useAuthStore()
 const huntStore = useHuntStore()
 const activeCase = useActiveCaseStore()
 const caseId = computed(() => activeCase.activeCaseId)
-const { showNotification } = useNotifications()
 
 const loading = ref(true)
 const error = ref(null)
@@ -198,7 +197,7 @@ const userRole = computed(() => authStore.user?.role)
 
 const checkAccess = () => {
   if (userRole.value === 'Analyst') {
-    showNotification('Access denied. Analysts cannot access hunt management.', 'error')
+    notifyError('Access denied. Analysts cannot access hunt management.')
     router.push('/cases')
     return false
   }
@@ -235,7 +234,6 @@ const handleExecuteHuntSubmit = async (executionData) => {
   if (submittingHunt.value || !caseId.value) return
   const owner = workflow
   const submittedCaseId = caseId.value
-  const huntName = selectedHunt.value?.display_name
   submittingHunt.value = true
   huntSubmissionError.value = null
   try {
@@ -246,8 +244,6 @@ const handleExecuteHuntSubmit = async (executionData) => {
     )
 
     if (!owner?.isCurrent()) return execution
-    showNotification(`Hunt "${huntName}" accepted`, 'success')
-
     activeTab.value = 'active'
 
     showExecutionModal.value = false
@@ -256,7 +252,6 @@ const handleExecuteHuntSubmit = async (executionData) => {
     return execution
   } catch (err) {
     if (!owner?.isCurrent()) return
-    showNotification(err.message || 'Failed to execute hunt', 'error')
     huntSubmissionError.value = err.message || 'Failed to execute hunt'
   } finally {
     if (owner?.isCurrent()) submittingHunt.value = false
@@ -284,10 +279,9 @@ const handleDetailsModalClose = () => {
 const handleCancelExecution = async (executionId) => {
   const owner = workflow
   try {
-    const result = await huntStore.cancelExecution(executionId)
-    if (result && owner?.isCurrent()) showNotification('Cancellation requested', 'info')
+    await huntStore.cancelExecution(executionId)
   } catch (err) {
-    if (owner?.isCurrent()) showNotification(err.message || 'Failed to cancel execution', 'error')
+    if (owner?.isCurrent()) notifyError(err.message || 'Failed to cancel execution')
   }
 }
 

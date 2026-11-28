@@ -4,11 +4,13 @@ import { menuItems, mountWithVuetify, pickMenuItem, rightClick } from './helpers
 import ContextMenuHost from '../ContextMenuHost.vue'
 import ApiKeyManagementCard from '../ApiKeyManagementCard.vue'
 import api from '@/services/api'
+import { toasts } from '@/utils/toast'
 
 vi.mock('@/services/api', () => ({ default: { get: vi.fn(), put: vi.fn(), delete: vi.fn() } }))
 
 let wrapper
 beforeEach(() => {
+  toasts.value = []
   vi.clearAllMocks()
   api.get.mockResolvedValue({ data: { shodan: { name: 'Shodan API' } } })
 })
@@ -57,7 +59,7 @@ it('does not report success for an invalid API-key keyboard submission', async (
   await form.trigger('submit')
   await flushPromises()
   expect(api.put).not.toHaveBeenCalled()
-  expect(wrapper.emitted('notification')).toBeUndefined()
+  expect(toasts.value).toEqual([])
   expect(dialog().text()).toContain('Provider is required')
   expect(dialog().text()).toContain('API key is required')
 })
@@ -76,10 +78,7 @@ it('adds and edits through the same PUT, keeping the stored key when none is ent
     ],
     ['/api/admin/configuration/api-keys/shodan', { name: 'Shodan API' }],
   ])
-  expect(wrapper.emitted('notification')).toEqual([
-    [{ text: 'API key added successfully!', color: 'success' }],
-    [{ text: 'API key updated successfully!', color: 'success' }],
-  ])
+  expect(toasts.value).toEqual([])
 })
 
 it.each(['add', 'update', 'delete'])(
@@ -91,11 +90,12 @@ it.each(['add', 'update', 'delete'])(
       [{ response: { data: { detail: 'Provider is unavailable' } } }, 'Provider is unavailable'],
       [new Error('Network unavailable'), `Failed to ${verb} API key`],
     ]) {
+      toasts.value = []
       await mountCard()
       api[method].mockRejectedValueOnce(failure)
       await actions[verb]()
       await flushPromises()
-      expect(wrapper.emitted('notification')).toEqual([[{ text: message, color: 'error' }]])
+      expect(toasts.value).toEqual([{ text: message, color: 'error', role: 'alert' }])
       expect(wrapper.get('[aria-label="Edit Shodan API Key"]').element.disabled).toBe(false)
       wrapper.unmount()
       wrapper = null
