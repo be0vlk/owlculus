@@ -3,7 +3,7 @@
     class="strixy-message"
     :class="message.role === 'user' ? 'user-message' : 'assistant-message'"
   >
-    <div class="message-heading">
+    <div class="message-heading" @contextmenu="contextMenu.open($event, items)">
       <span>{{
         message.role === 'assistant'
           ? 'Strixy'
@@ -12,21 +12,15 @@
             : 'You'
       }}</span
       ><time v-if="message.timestamp" :datetime="message.timestamp">{{ time }}</time
-      ><v-menu v-if="!message.withheld && !shared && message.id" location="bottom end"
-        ><template #activator="{ props }"
-          ><v-btn
-            v-bind="props"
-            icon="mdi-dots-horizontal"
-            variant="text"
-            size="x-small"
-            :aria-label="`Actions for ${message.role === 'assistant' ? 'answer' : 'question'}`" /></template
-        ><v-list
-          ><v-list-item
-            title="Share through here"
-            prepend-icon="mdi-share-variant-outline"
-            :disabled="sharing"
-            @click="$emit('share', message.id)" /></v-list
-      ></v-menu>
+      ><v-btn
+        v-if="canShare"
+        icon="mdi-share-variant-outline"
+        variant="text"
+        size="x-small"
+        aria-label="Share through here"
+        :disabled="sharing"
+        @click.stop="emit('share', message.id)"
+      />
     </div>
     <p v-if="message.partial" class="message-notice">Partial findings · review is incomplete</p>
     <p v-if="message.withheld" class="message-notice" role="status">
@@ -34,7 +28,10 @@
     </p>
     <div v-else class="message-content" @click="followLink" v-html="renderedContent" />
     <template v-if="!message.withheld && message.role === 'assistant'">
-      <p v-if="hasIncompleteReview(message.coverage)" class="message-notice">
+      <p
+        v-if="hasIncompleteReview(message.coverage) && !message.partial && !continueOffered"
+        class="message-notice"
+      >
         Some records or attachments were not fully reviewed.
       </p>
       <p v-if="message.coverage?.unverified_citations" class="message-notice">
@@ -82,12 +79,25 @@ import { computed } from 'vue'
 import MarkdownIt from 'markdown-it'
 import { useRouter } from 'vue-router'
 import { citedSources, hasIncompleteReview } from '@/utils/strixyDisplay'
+import { useContextMenu } from '@/composables/useContextMenu'
 const props = defineProps({
   message: { type: Object, required: true },
   shared: Boolean,
   sharing: Boolean,
+  continueOffered: Boolean,
 })
-defineEmits(['review', 'share'])
+const emit = defineEmits(['review', 'share'])
+const contextMenu = useContextMenu()
+const canShare = computed(() => !props.message.withheld && !props.shared && !!props.message.id)
+const items = computed(() => [
+  {
+    title: 'Share through here',
+    icon: 'mdi-share-variant-outline',
+    show: canShare.value,
+    disabled: props.sharing,
+    action: () => emit('share', props.message.id),
+  },
+])
 const router = useRouter()
 const markdown = new MarkdownIt({ html: false, linkify: false, typographer: true, breaks: true })
 markdown.disable(['link', 'image', 'autolink'])

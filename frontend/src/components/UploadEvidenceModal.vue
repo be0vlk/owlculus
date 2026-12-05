@@ -148,11 +148,11 @@ import { FileExtensionGroups, getIconByExtension, MimeGroups } from '@/utils/fil
 // Vuetify components are auto-imported
 
 const CATEGORIES = [
-  'Social Media',
   'Associates',
-  'Network Assets',
   'Communications',
   'Documents',
+  'Network Assets',
+  'Social Media',
   'Other',
 ]
 
@@ -200,7 +200,9 @@ const isDragOver = ref(false)
 const folderOptions = computed(() => {
   const buildFolderTree = (folders, parentId = null, prefix = '') => {
     const options = []
-    const children = folders.filter((f) => f.parent_folder_id === parentId && f.is_folder)
+    const children = folders
+      .filter((f) => f.parent_folder_id === parentId && f.is_folder)
+      .sort((a, b) => a.title.localeCompare(b.title))
 
     children.forEach((folder) => {
       const label = prefix + '📁 ' + folder.title

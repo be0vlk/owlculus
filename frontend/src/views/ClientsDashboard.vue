@@ -1,39 +1,27 @@
 <template>
   <BaseDashboard title="Clients">
+    <template #header-actions>
+      <div class="d-flex align-center ga-2">
+        <v-btn color="white" variant="flat" prepend-icon="mdi-plus" @click="openClientModal()">
+          Add Client
+        </v-btn>
+        <v-btn
+          aria-label="Refresh client list"
+          color="white"
+          variant="text"
+          prepend-icon="mdi-refresh"
+          :loading="loading"
+          @click="loadData"
+        >
+          Refresh
+        </v-btn>
+      </div>
+    </template>
+
     <v-alert v-if="error" type="error" variant="tonal" class="mb-6" role="alert">
       {{ error }}
     </v-alert>
     <v-card variant="outlined">
-      <v-card-title class="operations-heading d-flex flex-wrap ga-3 align-center pa-4 bg-surface">
-        <v-icon class="me-3" color="primary" icon="mdi-account-group" size="large" />
-        <div class="flex-grow-1">
-          <h2 class="text-title-large font-weight-bold">Client Management</h2>
-          <div class="text-body-medium text-medium-emphasis">
-            Manage client accounts and information
-          </div>
-        </div>
-        <div class="d-flex align-center ga-2">
-          <v-btn size="small" color="primary" prepend-icon="mdi-plus" @click="openClientModal()">
-            Add Client
-          </v-btn>
-          <v-tooltip location="bottom" text="Refresh client list">
-            <template #activator="{ props }">
-              <v-btn
-                size="small"
-                :loading="loading"
-                icon="mdi-refresh"
-                v-bind="props"
-                variant="outlined"
-                aria-label="Refresh client list"
-                @click="loadData"
-              />
-            </template>
-          </v-tooltip>
-        </div>
-      </v-card-title>
-
-      <v-divider />
-
       <v-card-text class="pa-4">
         <v-row class="mb-0 align-center">
           <v-col cols="12" md="8" />
@@ -68,6 +56,7 @@
         hover
         item-value="id"
         @dblclick:row="handleRowDoubleClick"
+        @contextmenu:row="(event, { item }) => contextMenu.open(event, rowItems(item))"
       >
         <template #[`item.created_at`]="{ item }">
           <span class="text-body-medium">
@@ -140,18 +129,6 @@
     @close="isClientModalOpen = false"
     @saved="handleClientSaved"
   />
-
-  <v-snackbar
-    v-model="snackbar.show"
-    :color="snackbar.color"
-    :timeout="snackbar.timeout"
-    location="top right"
-  >
-    {{ snackbar.text }}
-    <template #actions>
-      <v-btn variant="text" @click="closeNotification"> Close </v-btn>
-    </template>
-  </v-snackbar>
 </template>
 
 <script setup>
@@ -160,13 +137,13 @@ import { storeToRefs } from 'pinia'
 import BaseDashboard from '../components/BaseDashboard.vue'
 import ClientModal from '../components/ClientModal.vue'
 import { formatDate } from '../composables/dateUtils'
-import { useNotifications } from '../composables/useNotifications'
+import { useContextMenu } from '../composables/useContextMenu'
+import { notifyError } from '../utils/toast'
 import { clientService } from '../services/client'
 import { useClientsStore } from '../stores/clients'
 
 const clientsStore = useClientsStore()
 const { clients } = storeToRefs(clientsStore)
-const { snackbar, showNotification, closeNotification } = useNotifications()
 
 const loading = ref(true)
 const error = ref(null)
@@ -204,13 +181,17 @@ const openClientModal = (client = null) => {
 
 const handleClientSaved = (client) => {
   clientsStore.upsert(client)
-  const action = selectedClient.value ? 'updated' : 'created'
-  showNotification(`Client "${client.name}" ${action} successfully`)
 }
 
 const handleRowDoubleClick = (event, { item }) => {
   openClientModal(item)
 }
+
+const contextMenu = useContextMenu()
+const rowItems = (client) => [
+  { title: 'Edit', icon: 'mdi-pencil', action: () => openClientModal(client) },
+  { title: 'Delete', icon: 'mdi-delete', action: () => handleDelete(client) },
+]
 
 const handleDelete = async (client) => {
   if (!confirm(`Are you sure you want to delete ${client.name}?`)) return
@@ -218,10 +199,9 @@ const handleDelete = async (client) => {
   try {
     await clientService.deleteClient(client.id)
     clientsStore.remove(client.id)
-    showNotification(`Client "${client.name}" deleted successfully`)
   } catch (error) {
     console.error('Error deleting client:', error)
-    showNotification('Failed to delete client. Please try again.', 'error')
+    notifyError('Failed to delete client. Please try again.')
   }
 }
 

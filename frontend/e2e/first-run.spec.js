@@ -61,18 +61,15 @@ async function exerciseTasks(page) {
   await dialog.getByLabel('Description', { exact: true }).fill('Review migration behavior')
   await dialog.getByLabel('Title', { exact: true }).press('Enter')
   await expect(dialog).toBeHidden()
-  await page.getByText('All Tasks', { exact: true }).click()
-  const row = page.getByRole('row').filter({ hasText: 'Migration review' })
-  await expect(row).toBeVisible()
-  await row.getByRole('button', { name: 'Assign Migration review', exact: true }).click()
-  const assign = page.getByRole('dialog', { name: 'Assign Task', exact: true })
-  await assign.getByLabel('Assign To', { exact: true }).press('ArrowDown')
-  await page.getByRole('option', { name: administrator.username, exact: true }).click()
-  await assign.getByRole('button', { name: 'Assign', exact: true }).click()
-  await expect(assign).toBeHidden()
-  await expect(page.getByText('Task assigned successfully', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /^All · \d+$/ }).click()
+  await page.getByRole('button', { name: 'Assign Migration review', exact: true }).click()
+  await page.getByRole('menuitem', { name: administrator.username, exact: true }).click()
+  await expect(
+    page.getByRole('button', { name: 'Assign Migration review', exact: true }),
+  ).toContainText(administrator.username)
   await captureOperations(page, 'tasks')
-  await row.getByRole('link', { name: 'Migration review', exact: true }).click()
+  await page.getByRole('button', { name: 'Migration review', exact: true }).click()
+  await page.getByRole('link', { name: 'Full details', exact: true }).click()
   await expect(
     page.getByRole('heading', { name: 'Task: Migration review', exact: true }),
   ).toBeVisible()
@@ -90,7 +87,8 @@ async function exerciseAdministration(page) {
   await user.getByLabel('Password', { exact: true }).press('Enter')
   await expect(user).toBeHidden()
   await expect(page.getByRole('row').filter({ hasText: 'migration_user' })).toBeVisible()
-  await page.getByRole('button', { name: 'Delete migration_user', exact: true }).click()
+  await page.getByRole('button', { name: 'More actions for migration_user', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete migration_user', exact: true }).click()
   const confirmation = page.getByRole('dialog', { name: 'Confirm Deletion', exact: true })
   await expect(confirmation).toContainText('This action cannot be undone.')
   await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click()
@@ -102,6 +100,7 @@ async function exerciseAdministration(page) {
   await expect(invite).toBeHidden()
   await expect(page.getByRole('button', { name: 'Copy invite link', exact: true })).toBeVisible()
 
+  await page.getByRole('tab', { name: 'API keys', exact: true }).click()
   await page.getByRole('button', { name: 'Add API Key', exact: true }).click()
   const apiKey = page.getByRole('dialog', { name: 'Add API Key', exact: true })
   await apiKey.getByLabel('Provider', { exact: true }).press('ArrowDown')
@@ -109,8 +108,10 @@ async function exerciseAdministration(page) {
   await apiKey.getByLabel('API Key', { exact: true }).fill('disposable-migration-key')
   await apiKey.getByRole('button', { name: 'Add API Key', exact: true }).click()
   await expect(apiKey).toBeHidden()
-  await expect(page.getByText('API key added successfully!', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit Shodan API Key', exact: true })).toBeVisible()
 
+  await page.getByRole('tab', { name: 'Templates', exact: true }).click()
+  await page.getByRole('tab', { name: 'Task templates', exact: true }).click()
   await page.getByRole('button', { name: 'Add Template', exact: true }).click()
   const template = page.getByRole('dialog', { name: 'Add Task Template', exact: true })
   await template.getByLabel('Template Name', { exact: true }).fill('migration_review')
@@ -124,9 +125,8 @@ async function exerciseAdministration(page) {
   const edit = page.getByRole('dialog', { name: 'Edit Task Template', exact: true })
   await expect(edit.getByLabel('Template Name', { exact: true })).toBeDisabled()
   await edit.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await expect(
-    page.getByRole('heading', { name: 'Case Number Configuration', exact: true }),
-  ).toBeVisible()
+  await page.getByRole('tab', { name: 'Case numbering', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Case numbering', exact: true })).toBeVisible()
   await page.getByLabel('Case Number Format', { exact: true }).press('ArrowDown')
   await page
     .getByRole('option', { name: 'Prefix + Monthly Reset (PREFIX-YYMM-NN)', exact: true })
@@ -276,7 +276,6 @@ async function exerciseCaseAndEntityWorkflow(page) {
   await expect(newCaseDialog).toBeHidden()
 
   await expect(page).toHaveURL(/\/case\/\d+$/)
-  await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
   await page.getByRole('link', { name: 'Cases', exact: true }).click()
   const caseRow = page.getByRole('row').filter({ hasText: 'Migration Safety Case' })
   await expect(caseRow).toContainText('Migration Safety Client')
@@ -319,7 +318,9 @@ async function exerciseCaseAndEntityWorkflow(page) {
   await expect(entitiesTab).toHaveAttribute('aria-selected', 'true')
   await expect(page).not.toHaveURL(/[?&]tab=/)
 
-  await expect(page.getByText('No Entities Found', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('No entities have been added to this case yet', { exact: true }),
+  ).toBeVisible()
   await captureReview(page, 'entities-empty-light')
   const openNewEntityButton = page.getByRole('button', { name: 'Add Entity', exact: true })
   await openNewEntityButton.click()
@@ -545,7 +546,7 @@ async function logIn(page) {
   await page.getByLabel('Password', { exact: true }).fill(administrator.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page).toHaveURL(/\/cases$/)
-  await expect(page.getByText('Case Management')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Cases', exact: true })).toBeVisible()
 }
 
 async function expectSetupForm(page) {
@@ -617,7 +618,7 @@ test.describe('first-run browser journey', () => {
     await expect(page.getByRole('status')).toHaveText('Loading...')
     await captureReview(page, 'setup-loading')
     await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0)
-    await expect(page.getByText('Case Management')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Cases', exact: true })).toHaveCount(0)
 
     releaseStatusRequest()
     await expectSetupForm(page)
@@ -727,11 +728,11 @@ test.describe('first-run browser journey', () => {
     expect((await currentUserLoaded).status()).toBe(200)
     expect(await page.evaluate(() => Boolean(localStorage.getItem('access_token')))).toBe(true)
     await expect(page).toHaveURL(/\/cases$/)
-    await expect(page.getByText('Case Management')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cases', exact: true })).toBeVisible()
 
     await page.goto('/setup')
     await expect(page).toHaveURL(/\/cases$/)
-    await expect(page.getByText('Case Management')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cases', exact: true })).toBeVisible()
 
     await page.evaluate(() => {
       localStorage.clear()
@@ -767,7 +768,9 @@ test.describe('first-run browser journey', () => {
 
     await page.getByRole('link', { name: 'Clients', exact: true }).click()
     await expect(page).toHaveURL(/\/clients$/, { timeout: 15_000 })
-    await expect(page.getByText('Client Management')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('heading', { name: 'Clients', exact: true })).toBeVisible({
+      timeout: 15_000,
+    })
 
     await page.getByRole('button', { name: 'Add Client' }).click()
     const clientDialog = page.getByRole('dialog', { name: 'New Client', exact: true })
@@ -780,9 +783,7 @@ test.describe('first-run browser journey', () => {
     await clientDialog.getByLabel('Address', { exact: true }).fill('1 Regression Way')
     await clientDialog.getByRole('button', { name: 'Create Client' }).click()
 
-    await expect(
-      page.getByText('Client "Migration Safety Client" created successfully'),
-    ).toBeVisible()
+    await expect(clientDialog).toBeHidden()
     const clientRow = page.getByRole('row').filter({ hasText: 'Migration Safety Client' })
     await expect(clientRow).toContainText('safety-client@example.org')
 
@@ -792,7 +793,7 @@ test.describe('first-run browser journey', () => {
       {
         linkName: 'Cases',
         expectedUrl: /\/cases$/,
-        landmark: page.getByText('Case Management', { exact: true }),
+        landmark: page.getByRole('heading', { name: 'Cases', exact: true }),
         verifyOperable: async () => {
           await exerciseTextInput(page.getByLabel('Search cases...', { exact: true }))
           await exerciseCaseAndEntityWorkflow(page)
@@ -801,7 +802,7 @@ test.describe('first-run browser journey', () => {
       {
         linkName: 'Tasks',
         expectedUrl: /\/tasks$/,
-        landmark: page.getByText('Task Management', { exact: true }),
+        landmark: page.getByRole('heading', { name: 'Tasks', exact: true }),
         verifyOperable: async () => {
           await exerciseTextInput(page.getByLabel('Search tasks...', { exact: true }))
           await exerciseTasks(page)
@@ -850,23 +851,16 @@ test.describe('first-run browser journey', () => {
     }
 
     await page.goto('/plugins')
-    await expect(page.getByText('Plugin Management', { exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Plugins', exact: true })).toBeVisible()
     await page.reload()
     await expect(page).toHaveURL(/\/plugins$/)
-    await expect(page.getByText('Plugin Management', { exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Plugins', exact: true })).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Refresh plugins', exact: true }),
     ).toBeInViewport()
     await page.getByRole('button', { name: 'Configure Correlation Scan', exact: true }).click()
     await expect(page.getByLabel('Case to Scan', { exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: 'Execute Plugin', exact: true }).click()
-    const selectedExecution = page.getByRole('region', { name: 'Selected plugin execution' })
-    await expect(
-      selectedExecution.getByRole('status').filter({ hasText: 'CorrelationScan' }),
-    ).toHaveText('CorrelationScan — completed')
-    await selectedExecution
-      .getByRole('button', { name: 'View retained results', exact: true })
-      .click()
     const pluginDialog = page.getByRole('dialog', { name: 'Plugin results', exact: true })
     await expect(pluginDialog).toBeVisible()
     // Case and evidence destination are stored separately from Plugin parameters.
@@ -877,6 +871,14 @@ test.describe('first-run browser journey', () => {
     ).toBeVisible()
     await captureReview(page, 'plugin-results-light')
     await pluginDialog.getByRole('button', { name: 'Close plugin results', exact: true }).click()
+    await expect(pluginDialog).toBeHidden()
+    await page.getByRole('tab', { name: 'History', exact: true }).click()
+    await expect(
+      page
+        .getByRole('row')
+        .filter({ hasText: 'Correlation Scan' })
+        .getByText('Completed', { exact: true }),
+    ).toBeVisible()
     await captureOperations(page, 'plugins')
 
     await page.goto('/settings')

@@ -7,7 +7,9 @@ import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveCaseStore } from '@/stores/activeCase'
 import { useTaskStore } from '@/stores/taskStore'
+import ContextMenuHost from '@/components/ContextMenuHost.vue'
 import { mountWithVuetify } from './vuetify'
+export { hoverMenuItem, menuItems, rightClick, tickedItems } from './vuetify'
 
 const originalAdapter = api.defaults.adapter
 const stores = []
@@ -125,9 +127,9 @@ export async function taskWorkflow({ user = { id: 1, role: 'Admin' }, lead = fal
   function mount(component, props = {}) {
     return mountWithVuetify(
       {
-        components: { Subject: component },
+        components: { Subject: component, ContextMenuHost },
         setup: () => ({ props }),
-        template: '<v-app><Subject v-bind="props" /></v-app>',
+        template: '<v-app><Subject v-bind="props" /><ContextMenuHost /></v-app>',
       },
       {
         attachTo: document.body,
@@ -185,4 +187,22 @@ export async function choose(root, name, option) {
   if (!item) throw new Error(`Missing option ${option}`)
   await new DOMWrapper(item).trigger('click')
   await flushPromises()
+}
+export async function menuItem(label) {
+  const item = [...document.querySelectorAll('.v-overlay--active .v-list-item')].find(
+    (el) => el.textContent.trim() === label,
+  )
+  if (!item) throw new Error(`Missing menu item ${label}`)
+  await new DOMWrapper(item).trigger('click')
+  await flushPromises()
+  // VMenu closes after its close delay; reopening before then toggles it shut again.
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}
+
+export function taskRow(wrapper, title) {
+  const row = wrapper
+    .findAll('.task-wrap')
+    .find((item) => item.find('.task-title').text().trim() === title)
+  if (!row) throw new Error(`Missing task row ${title}`)
+  return row.get('.task-grid')
 }

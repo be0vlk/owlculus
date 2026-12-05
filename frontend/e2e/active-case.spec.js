@@ -5,7 +5,7 @@ const cases = [
     id: 1,
     case_number: 'CASE-OLD',
     title: 'Older investigation',
-    status: 'Closed',
+    status: 'Open',
     created_at: '2025-01-01T00:00:00Z',
     users: [],
     notes: '',
@@ -83,7 +83,7 @@ for (const viewport of [
     ).toBeVisible()
     await page.getByRole('link', { name: 'Cases', exact: true }).click()
     await page.reload()
-    await expect(switcher).toHaveValue('CASE-OLD — Older investigation (Closed)')
+    await expect(switcher).toHaveValue('CASE-OLD — Older investigation (Open)')
     await page.goto('/case/2?tab=notes')
     await expect(switcher).toHaveValue('CASE-NEW — Newer investigation (Open)')
     await switcher.press('Enter')
@@ -210,7 +210,7 @@ test('tasks remain scoped through creation, switching and legacy detail links', 
       case_id: 1,
       title: 'Older task',
       description: 'Old evidence',
-      status: 'completed',
+      status: 'not_started',
       priority: 'medium',
       assigned_to: { id: 1 },
       assigned_by: { username: 'investigator' },
@@ -249,8 +249,8 @@ test('tasks remain scoped through creation, switching and legacy detail links', 
   })
   await page.goto('/tasks')
   await expect(page).toHaveURL(/\/case\/2\/tasks$/)
-  await expect(page.getByRole('link', { name: 'Newer task', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Older task', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Newer task', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Older task', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'New Task', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Create Task', exact: true })
   await expect(dialog.getByRole('combobox', { name: 'Case', exact: true })).toHaveCount(0)
@@ -258,18 +258,18 @@ test('tasks remain scoped through creation, switching and legacy detail links', 
   await dialog.getByRole('textbox', { name: 'Description', exact: true }).fill('Check source')
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('link', { name: 'Review new evidence', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Review new evidence', exact: true })).toBeVisible()
   expect(createdTasks).toEqual([
     expect.objectContaining({ case_id: 2, title: 'Review new evidence' }),
   ])
   const switcher = page.getByRole('combobox', { name: 'Active case', exact: true })
   await switcher.fill('CASE-OLD')
   await page
-    .getByRole('option', { name: 'CASE-OLD — Older investigation (Closed)', exact: true })
+    .getByRole('option', { name: 'CASE-OLD — Older investigation (Open)', exact: true })
     .click()
   await expect(page).toHaveURL(/\/case\/1\/tasks$/)
-  await expect(page.getByRole('link', { name: 'Older task', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Newer task', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Older task', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Newer task', exact: true })).toHaveCount(0)
   expect(requestedCases).toContain(1)
   expect(requestedCases).toContain(2)
   expect(requestedCases).not.toContain(0)
@@ -333,7 +333,7 @@ test('hunts execute in the active case and legacy execution links restore their 
   const switcher = page.getByRole('combobox', { name: 'Active case', exact: true })
   await switcher.fill('CASE-OLD')
   await page
-    .getByRole('option', { name: 'CASE-OLD — Older investigation (Closed)', exact: true })
+    .getByRole('option', { name: 'CASE-OLD — Older investigation (Open)', exact: true })
     .click()
   await expect(page).toHaveURL(/\/case\/1\/hunts$/)
   await page.getByRole('tab', { name: 'Execution History', exact: true }).click()
@@ -405,7 +405,7 @@ test('plugins use active context for transient runs, optional saving, and correl
   const switcher = page.getByRole('combobox', { name: 'Active case', exact: true })
   await switcher.fill('CASE-OLD')
   await page
-    .getByRole('option', { name: 'CASE-OLD — Older investigation (Closed)', exact: true })
+    .getByRole('option', { name: 'CASE-OLD — Older investigation (Open)', exact: true })
     .click()
   await expect(page).toHaveURL(/\/case\/1\/plugins$/)
   await expect(page.getByRole('button', { name: 'View Results', exact: true })).toHaveCount(0)
@@ -415,7 +415,7 @@ test('plugins use active context for transient runs, optional saving, and correl
   await page.getByRole('button', { name: 'Close plugin results', exact: true }).click()
   expect(requests[2]).toEqual({ case_id: 1, save_to_case: false })
   await page.reload()
-  await expect(switcher).toHaveValue('CASE-OLD — Older investigation (Closed)')
+  await expect(switcher).toHaveValue('CASE-OLD — Older investigation (Open)')
 })
 
 for (const [width, role, keyStatus] of [
@@ -473,7 +473,7 @@ for (const [width, role, keyStatus] of [
     await page.getByRole('button', { name: 'Close plugin results', exact: true }).click()
     expect(pluginRequests).toEqual([{ case_id: 2, save_to_case: false }])
     await navigate('Hunts', '/hunts')
-    await navigate('Strixy (WIP)', '/strixy')
+    await navigate('Strixy', '/strixy')
     const input = page.getByRole('textbox', { name: 'Message input', exact: true })
     await input.fill('Private question for the newer investigation')
     await input.press('Enter')
@@ -490,7 +490,7 @@ for (const [width, role, keyStatus] of [
     await expect(
       page.getByRole('status').filter({ hasText: 'Active case: CASE-OLD' }),
     ).toBeVisible()
-    await expect(page.getByText('Strixy · CASE-OLD', { exact: true })).toBeVisible()
+    await expect(page.getByText('CASE-OLD · Case assistant', { exact: true })).toBeVisible()
     await expect(page.getByText('Reply for case 2', { exact: true })).toHaveCount(0)
     await expect(input).toHaveValue('')
     await input.fill('Question for the older investigation')
@@ -503,7 +503,7 @@ for (const [width, role, keyStatus] of [
       ['Tasks', '/tasks'],
       ['Plugins', '/plugins'],
       ['Hunts', '/hunts'],
-      ['Strixy (WIP)', '/strixy'],
+      ['Strixy', '/strixy'],
     ]) {
       await expect(page.getByRole('link', { name, exact: true })).toHaveAttribute(
         'href',
@@ -512,7 +512,7 @@ for (const [width, role, keyStatus] of [
     }
     await page.getByRole('link', { name: 'Cases', exact: true }).click()
     await page.reload()
-    await expect(switcher).toHaveValue('CASE-OLD — Older investigation (Closed)')
+    await expect(switcher).toHaveValue('CASE-OLD — Older investigation (Open)')
     await page.goto('/strixy')
     await expect(page).toHaveURL(/\/case\/1\/strixy$/)
     await expect(switcher).toBeVisible()

@@ -93,7 +93,7 @@ async function mountDashboard(caseId = 42, role = 'Admin') {
       stubs: {
         BaseDashboard: { template: '<main><slot /></main>' },
         CaseDetail: true,
-        PluginExecutionHistory: true,
+        CaseExecutionHistory: true,
         EntityDataTable: true,
         CaseTasks: true,
         NoteEditor: true,
@@ -104,7 +104,6 @@ async function mountDashboard(caseId = 42, role = 'Admin') {
         UploadEvidenceModal: true,
         MetadataModal: true,
         FileContentModal: true,
-        FolderContextMenu: true,
         CreateFolderDialog: true,
         RenameDialog: true,
       },

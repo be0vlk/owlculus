@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mountWithVuetify } from './helpers/vuetify'
 import StrixySettingsCard from '../StrixySettingsCard.vue'
 import api from '@/services/api'
+import { toasts } from '@/utils/toast'
 
 vi.mock('@/services/api', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
 
@@ -36,7 +37,10 @@ async function mountCard(data = settings) {
 }
 
 describe('StrixySettingsCard', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    toasts.value = []
+    vi.clearAllMocks()
+  })
 
   it('populates the fields from the loaded settings', async () => {
     const wrapper = await mountCard({
@@ -100,7 +104,8 @@ describe('StrixySettingsCard', () => {
       reasoning_effort: 'max',
     })
     expect(api.put.mock.calls[0][1]).not.toHaveProperty('api_key')
-    expect(wrapper.emitted('notification').at(-1)[0].color).toBe('success')
+    expect(toasts.value).toEqual(['Strixy settings saved successfully!'])
+    toasts.value = []
 
     await select(wrapper, 'Reasoning effort').vm.$emit('update:modelValue', 'low')
     await flushPromises()
@@ -108,10 +113,7 @@ describe('StrixySettingsCard', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await button(wrapper, 'Save Settings').trigger('click')
     await flushPromises()
-    expect(wrapper.emitted('notification').at(-1)[0]).toEqual({
-      text: 'bad effort',
-      color: 'error',
-    })
+    expect(toasts.value).toEqual([{ text: 'bad effort', color: 'error', role: 'alert' }])
   })
 
   it('shows a retry alert when loading fails', async () => {
@@ -204,7 +206,10 @@ describe('StrixySettingsCard', () => {
       await field(wrapper, 'API key').vm.$emit('update:modelValue', 'sk-new')
       await field(wrapper, 'API key').find('input').trigger('blur')
       await flushPromises()
-      expect(api.post).toHaveBeenCalledWith(modelsUrl, { provider: 'openrouter', api_key: 'sk-new' })
+      expect(api.post).toHaveBeenCalledWith(modelsUrl, {
+        provider: 'openrouter',
+        api_key: 'sk-new',
+      })
     })
 
     it('shows a list error without blocking Save', async () => {
@@ -229,11 +234,11 @@ describe('StrixySettingsCard', () => {
       await combo(wrapper).vm.$emit('update:modelValue', 'c/some')
       await flushPromises()
       expect(wrapper.get('input[type="checkbox"]').element.checked).toBe(false)
-      expect(select(wrapper, 'Reasoning effort').props('items').map((i) => i.value)).toEqual([
-        null,
-        'low',
-        'high',
-      ])
+      expect(
+        select(wrapper, 'Reasoning effort')
+          .props('items')
+          .map((i) => i.value),
+      ).toEqual([null, 'low', 'high'])
     })
 
     it('sends a typed key in the PUT and clears it afterwards', async () => {

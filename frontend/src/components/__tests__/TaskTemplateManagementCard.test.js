@@ -1,8 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
-import { mountWithVuetify } from './helpers/vuetify'
+import { menuItems, mountWithVuetify, pickMenuItem, rightClick } from './helpers/vuetify'
+import ContextMenuHost from '../ContextMenuHost.vue'
 import TaskTemplateManagementCard from '../TaskTemplateManagementCard.vue'
 import { taskService } from '@/services/task'
+import { toasts } from '@/utils/toast'
 
 vi.mock('@/services/task', () => ({
   taskService: {
@@ -30,6 +32,7 @@ const button = (name) =>
 const dialogInputs = () => body().findAll('.v-overlay__content input')
 
 beforeEach(() => {
+  toasts.value = []
   vi.clearAllMocks()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   taskService.getTemplates.mockResolvedValue([existing()])
@@ -74,7 +77,7 @@ it('creates a template from a blank form and rejects an existing name', async ()
     is_active: true,
     definition_json: { fields: [] },
   })
-  expect(wrapper.emitted('notification').at(-1)[0].color).toBe('success')
+  expect(toasts.value).toEqual([])
   expect(wrapper.text()).toContain('Triage')
 
   await button('Add Template').trigger('click')
@@ -109,4 +112,28 @@ it('asks the dashboard to confirm deletion before deleting', async () => {
   await flushPromises()
   expect(taskService.deleteTemplate).toHaveBeenCalledWith(1)
   expect(wrapper.text()).toContain('No Task Templates')
+})
+
+it('edits and deletes a template from its right-click menu', async () => {
+  const wrapper = mountWithVuetify(
+    {
+      components: { TaskTemplateManagementCard, ContextMenuHost },
+      template: '<v-app><TaskTemplateManagementCard /><ContextMenuHost /></v-app>',
+    },
+    { attachTo: document.body },
+  )
+  await flushPromises()
+  const card = wrapper.findComponent(TaskTemplateManagementCard)
+  expect(rightClick(wrapper.get('thead th')).defaultPrevented).toBe(false)
+  expect(rightClick(wrapper.get('tbody td')).defaultPrevented).toBe(true)
+  await flushPromises()
+  expect(menuItems()).toEqual(['Edit', 'Delete'])
+  await pickMenuItem('Edit')
+  expect(body().text()).toContain('Edit Task Template - Review')
+
+  rightClick(wrapper.get('tbody td'))
+  await flushPromises()
+  await pickMenuItem('Delete')
+  await card.emitted('confirmDelete').at(-1)[0].onConfirm()
+  expect(taskService.deleteTemplate).toHaveBeenCalledWith(1)
 })

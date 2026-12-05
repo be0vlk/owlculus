@@ -49,7 +49,11 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="apiKey in apiKeys" :key="apiKey.provider">
+          <tr
+            v-for="apiKey in apiKeys"
+            :key="apiKey.provider"
+            @contextmenu="contextMenu.open($event, rowItems(apiKey))"
+          >
             <td class="operations-cell">
               <div class="d-flex align-center">
                 <v-icon
@@ -222,16 +226,18 @@
 import { computed, onMounted, ref, useId } from 'vue'
 import api from '@/services/api'
 import { formatDateOnly } from '@/composables/dateUtils'
+import { useContextMenu } from '@/composables/useContextMenu'
+import { notifyError } from '@/utils/toast'
 
-const emit = defineEmits(['notification', 'confirmDelete'])
+const emit = defineEmits(['confirmDelete'])
 
 const PROVIDERS = [
-  { text: 'OpenAI', value: 'openai', icon: 'mdi-robot' },
   { text: 'Anthropic', value: 'anthropic', icon: 'mdi-robot' },
+  { text: 'OpenAI', value: 'openai', icon: 'mdi-robot' },
   { text: 'OpenAI-compatible', value: 'openai_compatible', icon: 'mdi-robot' },
   { text: 'OpenRouter', value: 'openrouter', icon: 'mdi-robot' },
-  { text: 'Security Trails', value: 'securitytrails', icon: 'mdi-magnify-scan' },
   { text: 'People Data Labs', value: 'people_data_labs', icon: 'mdi-account-group' },
+  { text: 'Security Trails', value: 'securitytrails', icon: 'mdi-magnify-scan' },
   { text: 'Shodan', value: 'shodan', icon: 'mdi-radar' },
   { text: 'VirusTotal', value: 'virustotal', icon: 'mdi-shield-bug' },
   { text: 'Custom', value: 'custom', icon: 'mdi-plus' },
@@ -273,6 +279,25 @@ const suggestName = (value) => {
   if (value !== 'custom' && findProvider(value) && !form.value.name) {
     form.value.name = `${findProvider(value).text} API`
   }
+}
+
+const contextMenu = useContextMenu()
+const rowItems = (apiKey) => {
+  const busy = saving.value || deleting.value
+  return [
+    {
+      title: 'Edit',
+      icon: 'mdi-pencil',
+      disabled: busy,
+      action: () => openDialog(apiKey),
+    },
+    {
+      title: 'Delete',
+      icon: 'mdi-delete',
+      disabled: busy,
+      action: () => handleDeleteApiKey(apiKey),
+    },
+  ]
 }
 
 const loadApiKeys = async () => {
@@ -319,15 +344,8 @@ const save = async () => {
     )
     await loadApiKeys()
     showDialog.value = false
-    emit('notification', {
-      text: `API key ${editing.value ? 'updated' : 'added'} successfully!`,
-      color: 'success',
-    })
   } catch (err) {
-    emit('notification', {
-      text: err.response?.data?.detail || `Failed to ${action} API key`,
-      color: 'error',
-    })
+    notifyError(err.response?.data?.detail || `Failed to ${action} API key`)
   } finally {
     saving.value = false
   }
@@ -344,12 +362,8 @@ const handleDeleteApiKey = (apiKey) => {
       try {
         await api.delete(`/api/admin/configuration/api-keys/${apiKey.provider}`)
         await loadApiKeys()
-        emit('notification', { text: 'API key deleted successfully!', color: 'success' })
       } catch (err) {
-        emit('notification', {
-          text: err.response?.data?.detail || 'Failed to delete API key',
-          color: 'error',
-        })
+        notifyError(err.response?.data?.detail || 'Failed to delete API key')
       } finally {
         deleting.value = false
       }

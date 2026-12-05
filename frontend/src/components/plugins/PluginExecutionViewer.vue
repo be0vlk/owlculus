@@ -1,19 +1,4 @@
 <template>
-  <section aria-label="Selected plugin execution" class="mt-4">
-    <p v-if="execution" role="status">{{ execution.plugin_name }} — {{ execution.status }}</p>
-    <ExecutionWaiting :execution="execution" />
-    <v-btn
-      v-if="['queued', 'running'].includes(execution?.status)"
-      :loading="cancelling"
-      color="error"
-      @click="cancel"
-      >Cancel execution</v-btn
-    >
-    <v-alert v-if="error || execution?.error" type="error" role="alert">
-      {{ error || execution.error.message }}
-    </v-alert>
-    <v-btn v-if="execution" @click="reopenResults">View retained results</v-btn>
-  </section>
   <PluginResultsModal
     v-if="execution"
     v-model="showResults"
@@ -21,15 +6,36 @@
     :results="results"
     :parameters="execution.parameters"
     :execution-status="execution.status"
+    :cancellable="['queued', 'running'].includes(execution.status)"
+    :cancelling="cancelling"
     :retrieval-loading="retrievalLoading"
     :retrieval-complete="retrievalComplete"
     :retrieval-error="error"
     :export-error="exportError"
-    @retry="retry"
     :error="execution.error?.message"
     :execution-time="new Date(execution.created_at)"
+    @retry="retry"
+    @cancel="cancel"
     @export="exportResults"
-  />
+  >
+    <template #status>
+      <ExecutionWaiting :execution="execution" />
+      <v-alert v-if="error || execution.error" type="error" role="alert" class="mb-4">
+        {{ error || execution.error.message }}
+      </v-alert>
+    </template>
+  </PluginResultsModal>
+  <v-dialog v-else-if="error" v-model="showResults" max-width="32rem" aria-label="Plugin execution">
+    <v-card>
+      <v-card-text>
+        <v-alert type="error" role="alert">{{ error }}</v-alert>
+      </v-card-text>
+      <v-card-actions>
+        <v-spacer />
+        <v-btn @click="showResults = false">Close</v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <script setup>
@@ -42,7 +48,8 @@ import { usePluginExecution } from '@/composables/usePluginExecution'
 import PluginResultsModal from './PluginResultsModal.vue'
 
 const props = defineProps({ executionId: { type: Number, required: true } })
-const showResults = ref(false)
+const emit = defineEmits(['close'])
+const showResults = ref(true)
 const exportError = ref(null)
 let selection = 0
 onScopeDispose(() => selection++)
@@ -63,18 +70,13 @@ watch(
   (id) => {
     selection++
     exportError.value = null
-    showResults.value = false
     observe(id)
   },
   { immediate: true },
 )
-
-function reopenResults() {
-  selection++
-  exportError.value = null
-  observe(props.executionId)
-  showResults.value = true
-}
+watch(showResults, (open) => {
+  if (!open) emit('close')
+})
 
 async function exportResults(data) {
   const id = props.executionId

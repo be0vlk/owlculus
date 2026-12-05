@@ -5,13 +5,17 @@
         <div class="text-title-large">Tasks</div>
         <div class="text-body-medium text-medium-emphasis">Manage tasks for this case</div>
       </div>
-      <v-btn v-if="canCreateTasks" color="primary" @click="showCreateDialog = true">
-        <v-icon start>mdi-plus</v-icon>
+      <v-btn
+        v-if="canLead"
+        color="primary"
+        prepend-icon="mdi-plus"
+        @click="showCreateDialog = true"
+      >
         New Task
       </v-btn>
     </div>
 
-    <TaskTable :loading="loading" :tasks="tasks" />
+    <TaskList :loading="loading" :tasks="tasks" />
 
     <v-dialog aria-label="Create Task" v-model="showCreateDialog" max-width="600">
       <TaskForm :saving="loading" @cancel="showCreateDialog = false" @save="handleCreateTask" />
@@ -22,9 +26,9 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useTaskStore } from '@/stores/taskStore'
-import { useTaskTable } from '@/composables/useTaskTable'
+import { useTaskPermissions } from '@/composables/useTaskPermissions'
 import TaskForm from '@/components/tasks/TaskForm.vue'
-import TaskTable from '@/components/tasks/TaskTable.vue'
+import TaskList from '@/components/tasks/TaskList.vue'
 
 const props = defineProps({
   caseId: {
@@ -34,7 +38,7 @@ const props = defineProps({
 })
 
 const taskStore = useTaskStore()
-const { canCreateTasks } = useTaskTable()
+const { canLead } = useTaskPermissions()
 
 const showCreateDialog = ref(false)
 

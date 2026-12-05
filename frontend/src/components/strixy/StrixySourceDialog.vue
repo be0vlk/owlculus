@@ -5,7 +5,7 @@
     scrollable
     :aria-label="title"
     @update:model-value="emit('close')"
-    ><v-card class="strixy-dialog" rounded="xl" :title="title" subtitle="Source preview">
+    ><v-card class="strixy-dialog" rounded="xl" :title="title">
       <template #append>
         <v-btn
           icon="mdi-close"
@@ -50,11 +50,8 @@
           ></template
         ></v-card-text
       >
-      <div class="strixy-dialog-actions">
-        <v-btn variant="text" @click="emit('close')">Close source</v-btn
-        ><v-btn v-if="preview && !readonly" color="primary" :disabled="!canAsk" @click="emit('ask')"
-          >Ask about this</v-btn
-        >
+      <div v-if="preview && !readonly" class="strixy-dialog-actions">
+        <v-btn color="primary" :disabled="!canAsk" @click="emit('ask')">Ask about this</v-btn>
       </div></v-card
     ></v-dialog
   >

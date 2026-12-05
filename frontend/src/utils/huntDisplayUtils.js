@@ -72,9 +72,20 @@ export function getHuntTargetSummary(initialParameters, huntCategory) {
   return target
 }
 
+export const getPluginDisplayName = (name) => {
+  if (!name) return 'Unknown Plugin'
+
+  return name
+    .replace(/Plugin$/, '')
+    .replace(/([A-Z])/g, ' $1')
+    .trim()
+    .replace(/^./, (str) => str.toUpperCase())
+}
+
 export const getStatusColor = (status) => {
   const statusColors = {
     pending: 'grey',
+    queued: 'grey',
     running: 'primary',
     completed: 'success',
     partial: 'warning',
@@ -89,6 +100,7 @@ export const getStatusColor = (status) => {
 export const getStatusIcon = (status) => {
   const statusIcons = {
     pending: 'mdi-clock-outline',
+    queued: 'mdi-clock-outline',
     running: 'mdi-play',
     completed: 'mdi-check',
     partial: 'mdi-alert',
@@ -103,6 +115,7 @@ export const getStatusIcon = (status) => {
 export const getStatusText = (status, compact = false) => {
   const statusTexts = {
     pending: 'Queued',
+    queued: 'Queued',
     running: 'Running',
     completed: 'Completed',
     partial: compact ? 'Partial' : 'Partial Success',

@@ -31,11 +31,11 @@ it('scopes task datasets and statistics and discards a response from the previou
   finish([{ id: 10, case_id: 1 }])
   await oldRequest
   expect(store.tasks.map((task) => task.id)).toEqual([20])
-  expect(store.stats).toMatchObject({ total: 1, completed: 1 })
+  expect(store.tasks).toEqual([{ id: 20, case_id: 2, status: 'completed' }])
   useActiveCaseStore().reset()
   await store.loadTasks()
   expect(taskService.getTasks).toHaveBeenCalledTimes(2)
-  expect(store.stats.total).toBe(0)
+  expect(store.tasks).toEqual([])
 })
 
 it('creates in the active case and rejects stale drafts or missing context', async () => {

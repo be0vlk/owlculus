@@ -95,8 +95,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import api from '@/services/api'
-
-const emit = defineEmits(['notification'])
+import { notify, notifyError } from '@/utils/toast'
 
 const templateOptions = [
   { display_name: 'Monthly Reset (YYMM-NN)', value: 'YYMM-NN' },
@@ -178,13 +177,10 @@ const save = async () => {
         selectedTemplate.value === 'PREFIX-YYMM-NN' ? caseNumberPrefix.value : null,
     })
     saved.value = { template: selectedTemplate.value, prefix: caseNumberPrefix.value }
-    emit('notification', { text: 'Configuration saved successfully!', color: 'success' })
+    notify('Configuration saved successfully!')
   } catch (error) {
     console.error('Error saving configuration:', error)
-    emit('notification', {
-      text: 'Failed to save configuration. Please try again.',
-      color: 'error',
-    })
+    notifyError('Failed to save configuration. Please try again.')
   } finally {
     configLoading.value = false
   }

@@ -234,13 +234,13 @@ const displayNameRules = [
 ]
 
 const commonCategories = [
-  'Investigation',
-  'Analysis',
-  'Documentation',
-  'Review',
-  'Communication',
-  'Technical',
   'Administrative',
+  'Analysis',
+  'Communication',
+  'Documentation',
+  'Investigation',
+  'Review',
+  'Technical',
 ]
 
 const fieldTypes = [

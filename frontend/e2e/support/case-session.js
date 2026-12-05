@@ -125,8 +125,8 @@ export async function notesVisible(page, selected, excluded) {
 }
 
 export async function tasksVisible(page, selected, excluded) {
-  await expect(page.getByRole('link', { name: selected.task.title, exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: excluded.task.title, exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: selected.task.title, exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: excluded.task.title, exact: true })).toHaveCount(0)
 }
 
 export async function persistedWorkspace(request, headers, record) {

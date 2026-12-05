@@ -3,7 +3,14 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mountWithVuetify } from '@/components/__tests__/helpers/vuetify'
+import {
+  menuItems,
+  mountWithVuetify,
+  pickMenuItem,
+  rightClick,
+} from '@/components/__tests__/helpers/vuetify'
+import ContextMenuHost from '@/components/ContextMenuHost.vue'
+import { toasts } from '@/utils/toast'
 import { createAppRouter } from '@/router'
 import { useAuthStore } from '@/stores/auth'
 import api from '@/services/api'
@@ -29,6 +36,7 @@ const invite = (id, role, extra = {}) => ({
   ...extra,
 })
 beforeEach(() => {
+  toasts.value = []
   localStorage.clear()
   sessionStorage.clear()
   setActivePinia(createPinia())
@@ -80,7 +88,10 @@ async function mountDashboard(path = '/admin') {
   await router.push(path)
   await router.isReady()
   const wrapper = mountWithVuetify(
-    defineComponent({ template: '<v-app><router-view /></v-app>' }),
+    defineComponent({
+      components: { ContextMenuHost },
+      template: '<v-app><router-view /><ContextMenuHost /></v-app>',
+    }),
     { attachTo: document.body, global: { plugins: [router] } },
   )
   await flushPromises()
@@ -102,6 +113,13 @@ async function select(wrapper, label) {
   if (top) await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe(top))
   await flushPromises()
 }
+const rowOf = (content, text) =>
+  content.findAll('tbody tr').find((row) => row.text().includes(text))
+async function rowMenu(content, text) {
+  const event = rightClick(rowOf(content, text).find('td'))
+  await flushPromises()
+  return event
+}
 function input(wrapper, label) {
   const element = wrapper.findAll('label[for]').find((item) => item.text() === label)
   return wrapper.get(`#${element.attributes('for')}`)
@@ -121,7 +139,7 @@ describe('routed Admin workspaces', () => {
     const wrapper = await mountDashboard('/admin?source=bookmark')
     expect(panel(wrapper, 'users').isVisible()).toBe(true)
     expect(wrapper.get('header').text()).toContain('3 users')
-    expect(wrapper.get('header').text()).toContain('1 pending invites')
+    expect(wrapper.get('header').text()).toContain('1 pending invite')
     for (const [label, tab] of [
       ['Invites', 'invites'],
       ['API keys', 'keys'],
@@ -224,13 +242,13 @@ describe('routed Admin workspaces', () => {
     expect(document.body.textContent).not.toContain('Configuration saved successfully!')
     finish()
     await flushPromises()
-    expect(document.body.textContent).toContain('Configuration saved successfully!')
+    expect(toasts.value.at(-1)).toBe('Configuration saved successfully!')
     await prefix.setValue('NEXT')
     await flushPromises()
     adapter.mockImplementationOnce(reject)
     await button(content, 'Save Configuration').trigger('click')
     await flushPromises()
-    expect(document.body.textContent).toContain('Failed to save configuration. Please try again.')
+    expect(toasts.value.at(-1).text).toBe('Failed to save configuration. Please try again.')
     expect(prefix.element.value).toBe('NEXT')
   })
   it('updates the summary after confirming invite deletion', async () => {
@@ -276,16 +294,59 @@ describe('routed Admin workspaces', () => {
       ['Analyst', true],
       ...(superadmin ? [['Root', false]] : []),
     ]) {
-      const activator = content.get(`button[aria-label="More actions for ${name}"]`)
-      await activator.trigger('click')
+      await content.get(`button[aria-label="More actions for ${name}"]`).trigger('click')
       await flushPromises()
-      const menu = new DOMWrapper(document.body)
-      const actions = menu.findAll('.v-overlay--active .v-list-item').map((item) => item.text())
+      const actions = menuItems()
       expect(actions).toContain(`Reset password for ${name}`)
       expect(actions.includes(`Delete ${name}`)).toBe(deletable)
-      await activator.trigger('click')
-      await flushPromises()
+      expect((await rowMenu(content, `${name}@`)).defaultPrevented).toBe(true)
+      expect(menuItems()).toEqual(actions)
     }
+    expect((await rowMenu(content, 'Root@')).defaultPrevented).toBe(superadmin)
+  })
+
+  it('edits, resets and deletes users from their right-click menu', async () => {
+    const wrapper = await mountDashboard()
+    const content = panel(wrapper, 'users')
+    await rowMenu(content, 'Ben@')
+    expect(menuItems()).toEqual(['Edit Ben', 'Reset password for Ben', 'Delete Ben'])
+    await pickMenuItem('Edit Ben')
+    expect(document.querySelector('[role="dialog"][aria-label="Edit User"]')).not.toBeNull()
+
+    await rowMenu(content, 'Ben@')
+    await pickMenuItem('Reset password for Ben')
+    expect(document.body.textContent).toContain('Reset Password')
+    expect(adapter.mock.calls.every(([config]) => config.method === 'get')).toBe(true)
+
+    await rowMenu(content, 'Ben@')
+    await pickMenuItem('Delete Ben')
+    const dialog = new DOMWrapper(
+      document.querySelector('[role="dialog"][aria-label="Confirm Deletion"]'),
+    )
+    expect(dialog.text()).toContain('delete the user "Ben"')
+  })
+
+  it('offers each invite only the actions its row shows', async () => {
+    const wrapper = await mountDashboard('/admin?tab=invites')
+    const content = panel(wrapper, 'invites')
+    await choose(content, 'Invitation status', 'All invitations')
+    const writeText = vi.fn().mockResolvedValue()
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+
+    await rowMenu(content, 'Admin')
+    expect(menuItems()).toEqual(['Copy invite link', 'Delete invite'])
+    await pickMenuItem('Copy invite link')
+    expect(writeText).toHaveBeenCalledOnce()
+    expect(toasts.value.at(-1)).toBe('Invite link copied to clipboard!')
+
+    await rowMenu(content, 'Investigator')
+    expect(menuItems()).toEqual(['Delete invite'])
+    await pickMenuItem('Delete invite')
+    expect(
+      document.querySelector('[role="dialog"][aria-label="Confirm Deletion"]').textContent,
+    ).toContain('delete this Investigator invite')
+    expect((await rowMenu(content, 'Analyst')).defaultPrevented).toBe(false)
+    expect(rightClick(content.get('thead th')).defaultPrevented).toBe(false)
   })
 
   it('reports failed configuration loading and retries without exposing a saveable default', async () => {

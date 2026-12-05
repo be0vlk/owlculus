@@ -183,7 +183,7 @@ describe('real authenticated transport and application session lifecycle', () =>
     expect(push).toHaveBeenCalledExactlyOnceWith('/login')
     expect(document.body.querySelectorAll('.v-snackbar--active')).toHaveLength(1)
     const close = [...document.body.querySelectorAll('button')].find(
-      (button) => button.textContent.trim() === 'Close',
+      (button) => button.textContent.trim() === 'Dismiss',
     )
     close.click()
     await flushPromises()

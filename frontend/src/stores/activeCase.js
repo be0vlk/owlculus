@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { caseService } from '../services/case'
+import { notify } from '../utils/toast'
 import { caseLocation, routeCaseId } from '../utils/caseNavigation'
 
 export const ACTIVE_CASE_STORAGE_KEY = 'owlculus.active-case'
@@ -27,7 +28,6 @@ export const useActiveCaseStore = defineStore('activeCase', () => {
   const refreshing = ref(false)
   const initialized = ref(false)
   const error = ref(null)
-  const notification = ref('')
   const activeCase = computed(
     () => accessibleCases.value.find((item) => item.id === selectedId.value) || null,
   )
@@ -59,11 +59,12 @@ export const useActiveCaseStore = defineStore('activeCase', () => {
     const preferredId = urlCaseId ?? selectedId.value ?? readPreference()
     const preferred = findCase(preferredId)
     if (preferredId != null && !preferred) {
-      notification.value =
+      notify(
         'The selected case is unavailable. ' +
-        (accessibleCases.value.length
-          ? 'Switched to the newest accessible case.'
-          : 'No accessible cases remain.')
+          (accessibleCases.value.length
+            ? 'Switched to the newest accessible case.'
+            : 'No accessible cases remain.'),
+      )
     }
     persist((preferred || newestCase())?.id ?? null)
   }
@@ -77,7 +78,6 @@ export const useActiveCaseStore = defineStore('activeCase', () => {
     loading.value = false
     refreshing.value = false
     error.value = null
-    notification.value = ''
   }
 
   function initialize(urlCaseId, unavailableId) {
@@ -157,7 +157,6 @@ export const useActiveCaseStore = defineStore('activeCase', () => {
     initialized,
     ready,
     error,
-    notification,
     initialize,
     reset,
     resolve,

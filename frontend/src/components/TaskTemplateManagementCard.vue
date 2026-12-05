@@ -50,7 +50,11 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="template in sortedTemplates" :key="template.id">
+          <tr
+            v-for="template in sortedTemplates"
+            :key="template.id"
+            @contextmenu="contextMenu.open($event, rowItems(template))"
+          >
             <td class="operations-cell">
               <div>
                 <div class="font-weight-medium">{{ template.display_name }}</div>
@@ -158,9 +162,11 @@
 import { computed, onMounted, ref, useId } from 'vue'
 import { taskService } from '@/services/task'
 import { getErrorMessage } from '@/utils/errorMessage'
+import { useContextMenu } from '@/composables/useContextMenu'
 import TaskTemplateForm from './TaskTemplateForm.vue'
+import { notifyError } from '@/utils/toast'
 
-const emit = defineEmits(['notification', 'confirmDelete'])
+const emit = defineEmits(['confirmDelete'])
 
 const formId = useId()
 const formRef = ref(null)
@@ -190,7 +196,24 @@ const sortedTemplates = computed(() =>
 
 const getFieldCount = (template) => template.definition_json?.fields?.length || 0
 
-const notify = (text, color) => emit('notification', { text, color })
+const contextMenu = useContextMenu()
+const rowItems = (template) => {
+  const busy = saving.value || deleting.value
+  return [
+    {
+      title: 'Edit',
+      icon: 'mdi-pencil',
+      disabled: busy,
+      action: () => openDialog(template),
+    },
+    {
+      title: 'Delete',
+      icon: 'mdi-delete',
+      disabled: busy,
+      action: () => handleDeleteTemplate(template),
+    },
+  ]
+}
 
 function openDialog(template = null) {
   editing.value = template
@@ -223,10 +246,9 @@ async function saveTemplate() {
       templates.value.push(await taskService.createCustomTemplate(draft.value))
     }
     showDialog.value = false
-    notify(`Task template ${id ? 'updated' : 'created'} successfully!`, 'success')
   } catch (err) {
     console.error('Error saving template:', err)
-    notify(getErrorMessage(err, `Failed to ${id ? 'update' : 'create'} template`), 'error')
+    notifyError(getErrorMessage(err, `Failed to ${id ? 'update' : 'create'} template`))
   } finally {
     saving.value = false
   }
@@ -243,9 +265,8 @@ function handleDeleteTemplate(template) {
       try {
         await taskService.deleteTemplate(template.id)
         templates.value = templates.value.filter((t) => t.id !== template.id)
-        notify('Task template deleted successfully!', 'success')
       } catch (err) {
-        notify(getErrorMessage(err, 'Failed to delete task template'), 'error')
+        notifyError(getErrorMessage(err, 'Failed to delete task template'))
       } finally {
         deleting.value = false
       }

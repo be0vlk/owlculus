@@ -6,7 +6,15 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 
 import EntityDataTable from '../EntityDataTable.vue'
+import ContextMenuHost from '@/components/ContextMenuHost.vue'
+import {
+  menuItems,
+  mountWithVuetify,
+  pickMenuItem,
+  rightClick,
+} from '@/components/__tests__/helpers/vuetify'
 import { downloadBlob } from '@/utils/download'
+import { toasts } from '@/utils/toast'
 import { entityService } from '@/services/entity'
 
 vi.mock('@/utils/download', () => ({ downloadBlob: vi.fn() }))
@@ -62,11 +70,6 @@ const DialogStub = defineComponent({
   props: { modelValue: Boolean },
   template: '<section v-if="modelValue" role="dialog" v-bind="$attrs"><slot /></section>',
 })
-const SnackbarStub = defineComponent({
-  inheritAttrs: false,
-  props: { modelValue: Boolean },
-  template: '<div v-if="modelValue" v-bind="$attrs"><slot /><slot name="actions" /></div>',
-})
 const AlertStub = defineComponent({ template: '<div role="alert"><slot /></div>' })
 
 const global = {
@@ -92,7 +95,6 @@ const global = {
     VCardActions: PassthroughStub,
     VDivider: PassthroughStub,
     VAlert: AlertStub,
-    VSnackbar: SnackbarStub,
     VSkeletonLoader: PassthroughStub,
   },
 }
@@ -112,7 +114,10 @@ const mountTable = async (entities = [matchingEntity], exportError = null) => {
   entityService.getCaseEntities.mockResolvedValue(entities)
   if (exportError) entityService.exportEntities.mockRejectedValue(exportError)
   else entityService.exportEntities.mockResolvedValue(download)
-  const wrapper = mount(EntityDataTable, { props: { caseId: 42 }, global })
+  const wrapper = mount(EntityDataTable, {
+    props: { caseId: 42, canEdit: true },
+    global,
+  })
   await flushPromises()
   return { wrapper, download }
 }
@@ -128,6 +133,7 @@ const confirmDeletion = async (wrapper) => {
 
 describe('EntityDataTable exports', () => {
   beforeEach(() => {
+    toasts.value = []
     vi.clearAllMocks()
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
@@ -159,6 +165,14 @@ describe('EntityDataTable exports', () => {
     },
   )
 
+  it('shows only the empty-state message, with no duplicate heading or add button', async () => {
+    const { wrapper } = await mountTable([])
+
+    expect(wrapper.text()).toContain('No entities have been added to this case yet')
+    expect(wrapper.text()).not.toContain('No Entities Found')
+    expect(wrapper.text()).not.toContain('Add First Entity')
+  })
+
   it('disables export when no entity matches the filters', async () => {
     const { wrapper } = await mountTable([])
 
@@ -174,14 +188,13 @@ describe('EntityDataTable exports', () => {
     await wrapper.get('[data-testid="export-csv"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="entity-action-error"]').text()).toContain(
-      'The export service is unavailable',
-    )
+    expect(toasts.value.at(-1).text).toContain('The export service is unavailable')
   })
 })
 
 describe('EntityDataTable workflow', () => {
   beforeEach(() => {
+    toasts.value = []
     vi.clearAllMocks()
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
@@ -224,9 +237,7 @@ describe('EntityDataTable workflow', () => {
     await wrapper.get('[aria-label="Delete Needle Person"]').trigger('click')
     await confirmDeletion(wrapper)
 
-    expect(wrapper.get('[data-testid="entity-action-error"]').text()).toContain(
-      'The entity is still referenced by evidence',
-    )
+    expect(toasts.value.at(-1).text).toContain('The entity is still referenced by evidence')
     expect(wrapper.emitted('deleted')).toBeUndefined()
   })
 
@@ -244,7 +255,10 @@ describe('EntityDataTable workflow', () => {
       .mockResolvedValueOnce()
       .mockRejectedValueOnce(new Error('Deletion service unavailable'))
       .mockResolvedValueOnce()
-    const wrapper = mount(EntityDataTable, { props: { caseId: 42 }, global })
+    const wrapper = mount(EntityDataTable, {
+      props: { caseId: 42, canEdit: true },
+      global,
+    })
     await flushPromises()
 
     wrapper
@@ -259,7 +273,7 @@ describe('EntityDataTable workflow', () => {
       [42, remainingEntity.id],
     ])
     expect(wrapper.emitted('deleted')).toEqual([[[matchingEntity]]])
-    expect(wrapper.get('[data-testid="entity-action-error"]').text()).toContain(
+    expect(toasts.value.at(-1).text).toContain(
       '1 entity could not be deleted: Deletion service unavailable',
     )
     expect(wrapper.findComponent(DataTableStub).props('items')).toEqual([remainingEntity])
@@ -273,7 +287,10 @@ describe('EntityDataTable workflow', () => {
 
   it('reports a loading failure and lets the user retry', async () => {
     entityService.getCaseEntities.mockRejectedValueOnce(new Error('Entity service unavailable'))
-    const wrapper = mount(EntityDataTable, { props: { caseId: 42 }, global })
+    const wrapper = mount(EntityDataTable, {
+      props: { caseId: 42, canEdit: true },
+      global,
+    })
     await flushPromises()
 
     expect(wrapper.get('[data-testid="entity-load-error"]').text()).toContain(
@@ -353,5 +370,113 @@ describe('EntityDataTable with Vuetify', () => {
       .trigger('click')
     await wrapper.get('[data-testid="entity-search"] input').setValue('WITNESS')
     expect(names()).toEqual(['Needle Person'])
+  })
+})
+
+const person = (id, first) => ({
+  id,
+  entity_type: 'person',
+  data: { first_name: first, last_name: 'Person' },
+  created_at: `2026-09-0${id}T00:00:00Z`,
+})
+
+async function mountMenuTable(canEdit = true) {
+  entityService.getCaseEntities.mockResolvedValue([
+    person(3, 'Cara'),
+    person(2, 'Bo'),
+    person(1, 'Al'),
+  ])
+  entityService.deleteEntity.mockResolvedValue()
+  const views = []
+  mountWithVuetify(
+    {
+      components: { EntityDataTable, ContextMenuHost },
+      setup: () => ({ canEdit, onView: (item) => views.push(item.id) }),
+      template: `<v-app>
+        <EntityDataTable :case-id="42" :can-edit="canEdit" @view="onView" />
+        <ContextMenuHost />
+      </v-app>`,
+    },
+    { attachTo: document.body },
+  )
+  await flushPromises()
+  return views
+}
+
+const entityRow = (first) =>
+  [...document.querySelectorAll('tbody tr')].find((row) => row.textContent.includes(first))
+
+async function rightClickEntity(first) {
+  const event = rightClick(entityRow(first).querySelectorAll('td')[2])
+  await flushPromises()
+  return event
+}
+
+async function selectEntity(first) {
+  entityRow(first).querySelector('input[type="checkbox"]').click()
+  await flushPromises()
+}
+
+const isSelected = (first) => entityRow(first).querySelector('input[type="checkbox"]').checked
+
+async function confirmDialog(label) {
+  const dialog = document.querySelector('[role="dialog"][aria-label="Confirm Deletion"]')
+  ;[...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === label).click()
+  await flushPromises()
+  return dialog
+}
+
+describe('EntityDataTable right-click menu', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('opens and deletes an entity without clicking or selecting the row', async () => {
+    const views = await mountMenuTable()
+    expect((await rightClickEntity('Bo')).defaultPrevented).toBe(true)
+    expect(menuItems()).toEqual(['Open', 'Delete'])
+    expect(views).toEqual([])
+    expect(isSelected('Bo')).toBe(false)
+    await pickMenuItem('Open')
+    expect(views).toEqual([2])
+
+    await rightClickEntity('Bo')
+    await pickMenuItem('Delete')
+    const dialog = await confirmDialog('Delete')
+    expect(dialog.textContent).toContain('this entity')
+    expect(entityService.deleteEntity).toHaveBeenCalledWith(42, 2)
+  })
+
+  it('applies the selection rules and bulk deletes the selection', async () => {
+    await mountMenuTable()
+    await selectEntity('Al')
+    await rightClickEntity('Al')
+    expect(menuItems()).toEqual(['Open', 'Delete'])
+
+    await selectEntity('Bo')
+    await rightClickEntity('Bo')
+    expect(menuItems()).toEqual(['Delete Selected'])
+
+    await rightClickEntity('Cara')
+    expect(menuItems()).toEqual(['Open', 'Delete'])
+    expect([isSelected('Al'), isSelected('Bo'), isSelected('Cara')]).toEqual([false, false, true])
+
+    await selectEntity('Al')
+    await rightClickEntity('Al')
+    await pickMenuItem('Delete Selected')
+    const dialog = await confirmDialog('Delete')
+    expect(dialog.textContent).toContain('2 entities')
+    expect(entityService.deleteEntity.mock.calls.map(([, id]) => id).sort()).toEqual([1, 3])
+  })
+
+  it('gives read-only users Open only, and hides delete controls', async () => {
+    await mountMenuTable(false)
+    await selectEntity('Al')
+    await selectEntity('Bo')
+    expect((await rightClickEntity('Bo')).defaultPrevented).toBe(false)
+    expect(menuItems()).toEqual([])
+    expect(document.body.textContent).not.toContain('Delete (2)')
+
+    await rightClickEntity('Cara')
+    expect(menuItems()).toEqual(['Open'])
+    expect(document.querySelector('[aria-label="Delete Cara Person"]')).toBeNull()
   })
 })

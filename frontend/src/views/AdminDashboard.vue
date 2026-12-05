@@ -13,10 +13,16 @@
         </div>
         <v-spacer />
         <p class="text-body-medium text-medium-emphasis mb-0" aria-live="polite">
-          <span>{{ userCount === null ? 'Users unavailable' : `${userCount} users` }}</span>
+          <span>{{
+            userCount === null
+              ? 'Users unavailable'
+              : `${userCount} ${userCount === 1 ? 'user' : 'users'}`
+          }}</span>
           <span aria-hidden="true" class="mx-3">·</span>
           <span>{{
-            inviteCount === null ? 'Pending invites unavailable' : `${inviteCount} pending invites`
+            inviteCount === null
+              ? 'Pending invites unavailable'
+              : `${inviteCount} pending ${inviteCount === 1 ? 'invite' : 'invites'}`
           }}</span>
         </p>
       </header>
@@ -50,19 +56,16 @@
             @count="userCount = $event"
             @invite="inviteUser"
             @confirmDelete="handleConfirmDelete"
-            @notification="handleNotification"
           />
           <InviteManagementCard
             v-else-if="tab.value === 'invites'"
             ref="inviteCard"
             @count="inviteCount = $event"
             @confirmDelete="handleConfirmDelete"
-            @notification="handleNotification"
           />
           <ApiKeyManagementCard
             v-else-if="tab.value === 'keys'"
             @confirmDelete="handleConfirmDelete"
-            @notification="handleNotification"
           />
           <template v-else-if="tab.value === 'templates'">
             <v-tabs v-model="templateTab" aria-label="Template types" show-arrows class="mb-4">
@@ -90,44 +93,22 @@
               role="tabpanel"
               aria-labelledby="template-tab-tasks"
             >
-              <TaskTemplateManagementCard
-                @notification="handleNotification"
-                @confirmDelete="handleConfirmDelete"
-              />
+              <TaskTemplateManagementCard @confirmDelete="handleConfirmDelete" />
             </section>
           </template>
-          <StrixySettingsCard
-            v-else-if="tab.value === 'strixy'"
-            @notification="handleNotification"
-          />
-          <SystemConfigurationCard
-            v-else-if="tab.value === 'configuration'"
-            @notification="handleNotification"
-          />
+          <StrixySettingsCard v-else-if="tab.value === 'strixy'" />
+          <SystemConfigurationCard v-else-if="tab.value === 'configuration'" />
         </template>
       </section>
     </div>
   </BaseDashboard>
 
   <ConfirmationDialog ref="confirmDialog" />
-
-  <v-snackbar
-    v-model="snackbar.show"
-    :color="snackbar.color"
-    :timeout="snackbar.timeout"
-    location="top right"
-  >
-    {{ snackbar.text }}
-    <template #actions>
-      <v-btn variant="text" @click="closeNotification"> Close </v-btn>
-    </template>
-  </v-snackbar>
 </template>
 
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useNotifications } from '@/composables/useNotifications'
 import BaseDashboard from '@/components/BaseDashboard.vue'
 import SystemConfigurationCard from '@/components/SystemConfigurationCard.vue'
 import StrixySettingsCard from '@/components/StrixySettingsCard.vue'
@@ -165,13 +146,7 @@ const inviteUser = async () => {
   inviteCard.value[0]?.openCreateDialog()
 }
 
-const { snackbar, showNotification, closeNotification } = useNotifications()
-
 const confirmDialog = ref(null)
-
-const handleNotification = ({ text, color }) => {
-  showNotification(text, color)
-}
 
 const handleConfirmDelete = async ({ title, message, warning, onConfirm }) => {
   try {

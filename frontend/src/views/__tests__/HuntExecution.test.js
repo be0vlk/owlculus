@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   exportExecution: vi.fn(),
   downloadBlob: vi.fn(),
-  showNotification: vi.fn(),
+  notifyError: vi.fn(),
   getExecution: vi.fn(),
   cancelExecution: vi.fn(),
 }))
@@ -37,9 +37,7 @@ vi.mock('@/services/hunt', () => ({
 
 vi.mock('@/utils/download', () => ({ downloadBlob: mocks.downloadBlob }))
 
-vi.mock('@/composables/useNotifications', () => ({
-  useNotifications: () => ({ showNotification: mocks.showNotification }),
-}))
+vi.mock('@/utils/toast', () => ({ notifyError: mocks.notifyError }))
 
 const BaseDashboardStub = defineComponent({
   template: '<div><slot name="header-actions" /><slot /></div>',
@@ -133,7 +131,7 @@ describe('HuntExecution exports', () => {
 
     expect(mocks.exportExecution).toHaveBeenCalledWith(7, format)
     expect(mocks.downloadBlob).toHaveBeenCalledWith(artifact, `hunt-execution-7.${format}`)
-    expect(mocks.showNotification).toHaveBeenCalledWith('Results exported successfully', 'success')
+    expect(mocks.notifyError).not.toHaveBeenCalled()
   })
 })
 
@@ -386,7 +384,7 @@ it('reports export failure inside active step results without discarding them', 
   mocks.exportExecution.mockRejectedValueOnce(new Error('offline'))
   await wrapper.get('[data-testid="export-json"]').trigger('click')
   await flushPromises()
-  expect(mocks.showNotification).toHaveBeenCalledWith('Failed to export JSON', 'error')
+  expect(mocks.notifyError).not.toHaveBeenCalled()
   expect(wrapper.getComponent({ name: 'HuntStepResults' }).props('exportError')).toBe(
     'Failed to export JSON',
   )
@@ -421,7 +419,6 @@ it('shares pending cancellation with the module, prevents repeated requests and 
   expect(mocks.cancelExecution).toHaveBeenCalledTimes(2)
   expect(wrapper.text()).toContain('Cancelling')
   expect(wrapper.text()).not.toContain('Cancellation unavailable')
-  expect(mocks.showNotification).toHaveBeenLastCalledWith('Cancellation requested', 'info')
   wrapper.unmount()
 })
 
@@ -497,7 +494,7 @@ it.each(['completed', 'partial', 'failed', 'cancelled'])(
     await flushPromises()
     expect(useHuntStore().activeExecutions[7].status).toBe(status)
     expect(wrapper.findComponent({ name: 'HuntStepResults' }).props('step')).toEqual(finalStep)
-    expect(mocks.showNotification).not.toHaveBeenCalled()
+    expect(mocks.notifyError).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(60000)
     expect(mocks.getExecution).toHaveBeenCalledTimes(reads)
     wrapper.unmount()
@@ -522,7 +519,7 @@ it('suppresses an old cancellation failure after newer durable completion', asyn
   await flushPromises()
   expect(wrapper.text()).toContain('Completed')
   expect(wrapper.text()).not.toContain('Obsolete cancellation failure')
-  expect(mocks.showNotification).not.toHaveBeenCalled()
+  expect(mocks.notifyError).not.toHaveBeenCalled()
   expect(useHuntStore().cancellationPending[7]).toBeUndefined()
   wrapper.unmount()
 })
@@ -545,7 +542,7 @@ it('reports a failed cancellation even when newer running progress arrives while
   expect(wrapper.get('[role="alert"]').text()).toContain('Cancellation unavailable')
   expect(wrapper.findComponent({ name: 'HuntStepResults' }).props('step')).toEqual(step)
   expect(cancel().element.disabled).toBe(false)
-  expect(mocks.showNotification).toHaveBeenCalledWith('Cancellation unavailable', 'error')
+  expect(mocks.notifyError).toHaveBeenCalledWith('Cancellation unavailable')
   mocks.cancelExecution.mockResolvedValue({ execution_id: 7, status: 'cancelling', revision: 4 })
   await cancel().trigger('click')
   await flushPromises()

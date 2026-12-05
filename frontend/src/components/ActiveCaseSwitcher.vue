@@ -32,11 +32,7 @@
           <div class="active-case-summary" :title="item.title">
             <div class="active-case-meta">
               <span class="active-case-number">{{ item.case_number }}</span>
-              <v-chip
-                :color="item.status === 'Open' ? 'success' : undefined"
-                size="x-small"
-                variant="tonal"
-              >
+              <v-chip v-if="item.status !== 'Open'" size="x-small" variant="tonal">
                 {{ item.status }}
               </v-chip>
             </div>
@@ -49,11 +45,7 @@
               <span class="active-case-option-title">{{ item.title }}</span>
             </template>
             <template #append>
-              <v-chip
-                :color="item.status === 'Open' ? 'success' : undefined"
-                size="x-small"
-                variant="tonal"
-              >
+              <v-chip v-if="item.status !== 'Open'" size="x-small" variant="tonal">
                 {{ item.status }}
               </v-chip>
             </template>
@@ -83,10 +75,13 @@ import { useAuthStore } from '../stores/auth'
 const activeCase = useActiveCaseStore()
 const auth = useAuthStore()
 const options = computed(() =>
-  activeCase.accessibleCases.map((item) => ({
-    ...item,
-    label: `${item.case_number} — ${item.title} (${item.status})`,
-  })),
+  activeCase.accessibleCases
+    .filter((item) => item.status !== 'Closed' || item.id === activeCase.activeCaseId)
+    .map((item) => ({
+      ...item,
+      label: `${item.case_number} — ${item.title} (${item.status})`,
+    }))
+    .sort((a, b) => a.case_number.localeCompare(b.case_number, undefined, { numeric: true })),
 )
 </script>
 

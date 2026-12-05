@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { flushPromises } from '@vue/test-utils'
-import { mountWithVuetify } from './helpers/vuetify'
-import PluginExecutionHistory from '../plugins/PluginExecutionHistory.vue'
+import { DOMWrapper, flushPromises } from '@vue/test-utils'
+import { mountWithVuetify, pickMenuItem, rightClick } from './helpers/vuetify'
+import CaseExecutionHistory from '../plugins/CaseExecutionHistory.vue'
 import PluginResultsModal from '../plugins/PluginResultsModal.vue'
+import ContextMenuHost from '@/components/ContextMenuHost.vue'
 import { pluginService } from '@/services/plugin'
 
 vi.mock('@/services/plugin', () => ({
@@ -16,6 +17,18 @@ vi.mock('@/services/plugin', () => ({
     cancelExecution: vi.fn(),
   },
 }))
+
+const mountHistory = (props = {}) =>
+  mountWithVuetify(CaseExecutionHistory, {
+    props: { caseId: 7, ...props },
+    attachTo: document.body,
+  })
+const viewRow = (wrapper) => wrapper.get('button[aria-label^="View Plugin"]').trigger('click')
+const dialog = () => new DOMWrapper(document.querySelector('[role="dialog"]'))
+const dialogButton = (text) =>
+  dialog()
+    .findAll('button')
+    .find((b) => b.text() === text)
 
 it('reopens a failed run from case history after reload with retained typed results', async () => {
   const saved = {
@@ -32,18 +45,18 @@ it('reopens a failed run from case history after reload with retained typed resu
     items: [{ type: 'data', data: { query: 'owl' } }],
     cursor: 3,
   })
-  const wrapper = mountWithVuetify(PluginExecutionHistory, { props: { caseId: 7 } })
+  const wrapper = mountHistory()
   await flushPromises()
-  await wrapper.get('.v-list-item').trigger('click')
+  await viewRow(wrapper)
   await flushPromises()
-  expect(wrapper.text()).toContain('failed')
-  expect(wrapper.get('[role="alert"]').text()).toContain('Provider unavailable')
+  expect(dialog().text()).toContain('Plugin execution failed')
+  expect(dialog().get('[role="alert"]').text()).toContain('Provider unavailable')
   expect(wrapper.findComponent(PluginResultsModal).props('results')).toEqual([
     { type: 'data', data: { query: 'owl' } },
   ])
   await wrapper.setProps({ caseId: 8 })
   await flushPromises()
-  expect(wrapper.find('[aria-label="Selected plugin execution"]').exists()).toBe(false)
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
   wrapper.unmount()
 })
 
@@ -60,14 +73,14 @@ it('shows why accepted work is waiting with acceptance and dispatch times', asyn
   pluginService.getHistory.mockResolvedValue({ items: [saved], next_cursor: null })
   pluginService.getExecution.mockResolvedValue(saved)
   pluginService.getResults.mockResolvedValue({ items: [], cursor: 0 })
-  const wrapper = mountWithVuetify(PluginExecutionHistory, { props: { caseId: 7 } })
+  const wrapper = mountHistory()
   await flushPromises()
-  await wrapper.get('.v-list-item').trigger('click')
+  await viewRow(wrapper)
   await flushPromises()
-  expect(wrapper.text()).toContain(saved.waiting_reason)
-  expect(wrapper.text()).toContain('Accepted')
-  expect(wrapper.text()).toContain('Last dispatch attempt')
-  expect(wrapper.text()).toContain('Next retry')
+  expect(dialog().text()).toContain(saved.waiting_reason)
+  expect(dialog().text()).toContain('Accepted')
+  expect(dialog().text()).toContain('Last dispatch attempt')
+  expect(dialog().text()).toContain('Next retry')
   wrapper.unmount()
 })
 
@@ -82,20 +95,15 @@ it('offers an explicit cancel control and waits for confirmed cleanup', async ()
   pluginService.getExecution.mockResolvedValue(saved)
   pluginService.getResults.mockResolvedValue({ items: [], cursor: 0 })
   pluginService.cancelExecution.mockResolvedValue({ ...saved, status: 'cancelling' })
-  const wrapper = mountWithVuetify(PluginExecutionHistory, { props: { caseId: 7 } })
+  const wrapper = mountHistory()
   await flushPromises()
-  await wrapper.get('.v-list-item').trigger('click')
+  await viewRow(wrapper)
   await flushPromises()
-  await wrapper
-    .findAll('button')
-    .find((button) => button.text() === 'Cancel execution')
-    .trigger('click')
+  await dialogButton('Cancel execution').trigger('click')
   await flushPromises()
   expect(pluginService.cancelExecution).toHaveBeenCalledWith(18)
-  expect(wrapper.text()).toContain('Waiting for execution cleanup')
-  expect(wrapper.findAll('button').some((button) => button.text() === 'Cancel execution')).toBe(
-    false,
-  )
+  expect(dialog().text()).toContain('Waiting for execution cleanup')
+  expect(dialogButton('Cancel execution')).toBeUndefined()
   wrapper.unmount()
 })
 
@@ -112,12 +120,12 @@ it('reopens recovery waiting and then an uncertain failure without resubmitting'
   pluginService.getHistory.mockResolvedValue({ items: [saved], next_cursor: null })
   pluginService.getExecution.mockResolvedValue(saved)
   pluginService.getResults.mockResolvedValue({ items: retained, cursor: 1 })
-  const wrapper = mountWithVuetify(PluginExecutionHistory, { props: { caseId: 7 } })
+  const wrapper = mountHistory()
   await flushPromises()
-  expect(wrapper.get('.v-list-item').text()).toContain('Recovery waiting')
-  await wrapper.get('.v-list-item').trigger('click')
+  expect(wrapper.get('tbody tr').text()).toContain('Recovery waiting')
+  await viewRow(wrapper)
   await flushPromises()
-  expect(wrapper.text()).toContain(saved.waiting_reason)
+  expect(dialog().text()).toContain(saved.waiting_reason)
   const failed = {
     ...saved,
     status: 'failed',
@@ -130,9 +138,11 @@ it('reopens recovery waiting and then an uncertain failure without resubmitting'
     },
   }
   pluginService.getExecution.mockResolvedValue(failed)
-  await wrapper.get('.v-list-item').trigger('click')
+  await dialog().get('button[aria-label="Close plugin results"]').trigger('click')
   await flushPromises()
-  expect(wrapper.get('[role="alert"]').text()).toContain(failed.error.message)
+  await viewRow(wrapper)
+  await flushPromises()
+  expect(dialog().get('[role="alert"]').text()).toContain(failed.error.message)
   expect(wrapper.findComponent(PluginResultsModal).props('results')).toEqual(retained)
   expect(pluginService.executePlugin).not.toHaveBeenCalled()
   wrapper.unmount()
@@ -162,9 +172,9 @@ it('follows an empty filtered page and rechecks authorization before exporting',
       ? { items: [], cursor: 1, next_cursor: 1 }
       : { items: [visible], cursor: 2, next_cursor: null },
   )
-  const wrapper = mountWithVuetify(PluginExecutionHistory, { props: { caseId: 7 } })
+  const wrapper = mountHistory()
   await flushPromises()
-  await wrapper.get('.v-list-item').trigger('click')
+  await viewRow(wrapper)
   await vi.waitFor(() =>
     expect(wrapper.findComponent(PluginResultsModal).props('results')).toEqual([visible]),
   )
@@ -239,16 +249,15 @@ it('reopens and exports continued email matches after hidden-only pages without 
     if (cursor === 1) return { items: [first], cursor: 2, next_cursor: 2 }
     return { items: [second, repeated], cursor: 4, next_cursor: null }
   })
-  const wrapper = mountWithVuetify(PluginExecutionHistory, { props: { caseId: 7 } })
+  const wrapper = mountHistory()
   await flushPromises()
-  await wrapper.get('.v-list-item').trigger('click')
+  await viewRow(wrapper)
   await vi.waitFor(() =>
     expect(wrapper.findComponent(PluginResultsModal).props('results')).toHaveLength(3),
   )
-  await wrapper
-    .findAll('button')
-    .find((button) => button.text() === 'View retained results')
-    .trigger('click')
+  await dialog().get('button[aria-label="Close plugin results"]').trigger('click')
+  await flushPromises()
+  await viewRow(wrapper)
   await vi.waitFor(() =>
     expect(wrapper.findComponent(PluginResultsModal).props('results')).toHaveLength(3),
   )
@@ -273,8 +282,6 @@ it('reopens and exports continued email matches after hidden-only pages without 
 })
 
 it('keeps a loaded prefix and an in-dialog retry after a later page fails', async () => {
-  const { DOMWrapper } = await import('@vue/test-utils')
-  const { default: PluginExecutionViewer } = await import('../plugins/PluginExecutionViewer.vue')
   const saved = {
     id: 41,
     plugin_name: 'CorrelationScan',
@@ -291,38 +298,140 @@ it('keeps a loaded prefix and an in-dialog retry after a later page fails', asyn
       matches: [{ case_id: 2, entity_id: 20, entity_name: 'Related' }],
     },
   }
+  pluginService.getHistory.mockResolvedValue({ items: [saved], next_cursor: null })
   pluginService.getExecution.mockResolvedValue(saved)
   pluginService.getResults.mockImplementation(async (_id, cursor) => {
     if (!cursor) return { items: [visible], cursor: 1, next_cursor: 1 }
     throw new Error('network')
   })
-  const wrapper = mountWithVuetify(PluginExecutionViewer, {
-    props: { executionId: 41 },
-    attachTo: document.body,
-  })
+  const wrapper = mountHistory()
   await flushPromises()
-  await wrapper
-    .findAll('button')
-    .find((b) => b.text() === 'View retained results')
-    .trigger('click')
+  await viewRow(wrapper)
   await vi.waitFor(() =>
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Retry retrieval'),
   )
-  const dialog = new DOMWrapper(document.querySelector('[role="dialog"]'))
-  expect(dialog.text()).toContain('Readable prefix')
-  expect(dialog.text()).toContain('Partial retained results')
-  expect(dialog.text()).not.toContain('Correlation scan complete')
+  const modal = dialog()
+  expect(modal.text()).toContain('Readable prefix')
+  expect(modal.text()).toContain('Partial retained results')
+  expect(modal.text()).not.toContain('Correlation scan complete')
   pluginService.getResults.mockImplementation(async (_id, cursor) =>
     cursor === 0
       ? { items: [visible], cursor: 1, next_cursor: 1 }
       : { items: [{ type: 'complete', data: {} }], cursor: 2, next_cursor: null },
   )
-  await dialog
+  await modal
     .findAll('button')
     .find((b) => b.text() === 'Retry retrieval')
     .trigger('click')
-  await vi.waitFor(() => expect(dialog.text()).toContain('Correlation scan complete'))
-  expect(dialog.findAll('h3').filter((h) => h.text() === 'Readable prefix')).toHaveLength(1)
-  expect(dialog.text()).not.toContain('Retry retrieval')
+  await vi.waitFor(() => expect(modal.text()).toContain('Correlation scan complete'))
+  expect(modal.findAll('h3').filter((h) => h.text() === 'Readable prefix')).toHaveLength(1)
+  expect(modal.text()).not.toContain('Retry retrieval')
   wrapper.unmount()
+})
+
+it('cancels a running run from its history row without opening the dialog', async () => {
+  const saved = {
+    id: 51,
+    plugin_name: 'ExamplePlugin',
+    status: 'running',
+    created_at: '2026-09-05T00:00:00Z',
+  }
+  pluginService.getHistory.mockResolvedValue({ items: [saved], next_cursor: null })
+  pluginService.cancelExecution.mockResolvedValue({ ...saved, status: 'cancelling' })
+  const wrapper = mountHistory()
+  await flushPromises()
+  pluginService.getHistory.mockResolvedValue({
+    items: [{ ...saved, status: 'cancelling' }],
+    next_cursor: null,
+  })
+  await wrapper.get('button[aria-label^="Cancel Example"]').trigger('click')
+  await flushPromises()
+  expect(pluginService.cancelExecution).toHaveBeenCalledWith(51)
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  expect(wrapper.get('tbody tr').text()).toContain('Cancelling')
+  expect(wrapper.find('button[aria-label^="Cancel Example"]').exists()).toBe(false)
+})
+
+it('shows a row cancel failure above the table', async () => {
+  const saved = {
+    id: 52,
+    plugin_name: 'ExamplePlugin',
+    status: 'queued',
+    created_at: '2026-09-05T00:00:00Z',
+  }
+  pluginService.getHistory.mockResolvedValue({ items: [saved], next_cursor: null })
+  pluginService.cancelExecution.mockRejectedValue({ response: { data: { detail: 'Too late' } } })
+  const wrapper = mountHistory()
+  await flushPromises()
+  await wrapper.get('button[aria-label^="Cancel Example"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toContain('Too late')
+})
+
+it('offers view and cancel from the row context menu', async () => {
+  const saved = {
+    id: 53,
+    plugin_name: 'ExamplePlugin',
+    status: 'queued',
+    created_at: '2026-09-05T00:00:00Z',
+  }
+  pluginService.getHistory.mockResolvedValue({ items: [saved], next_cursor: null })
+  pluginService.getExecution.mockResolvedValue(saved)
+  pluginService.getResults.mockResolvedValue({ items: [], cursor: 0 })
+  pluginService.cancelExecution.mockResolvedValue({ ...saved, status: 'cancelling' })
+  mountWithVuetify(ContextMenuHost, { attachTo: document.body })
+  const wrapper = mountHistory()
+  await flushPromises()
+  rightClick(wrapper.get('tbody tr'))
+  await flushPromises()
+  await pickMenuItem('Cancel')
+  expect(pluginService.cancelExecution).toHaveBeenCalledWith(53)
+  rightClick(wrapper.get('tbody tr'))
+  await flushPromises()
+  await pickMenuItem('View results')
+  expect(dialog().text()).toContain('Example Results')
+})
+
+it('opens the dialog for the accepted execution id', async () => {
+  const saved = {
+    id: 61,
+    plugin_name: 'ExamplePlugin',
+    status: 'running',
+    created_at: '2026-09-05T00:00:00Z',
+  }
+  pluginService.getHistory.mockResolvedValue({ items: [], next_cursor: null })
+  pluginService.getExecution.mockResolvedValue(saved)
+  pluginService.getResults.mockResolvedValue({ items: [], cursor: 0 })
+  const wrapper = mountHistory()
+  await flushPromises()
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  pluginService.getHistory.mockClear()
+  await wrapper.setProps({ executionId: 61 })
+  await flushPromises()
+  expect(dialog().text()).toContain('Example Results')
+  expect(pluginService.getHistory).toHaveBeenCalled()
+})
+
+it('refreshes the list when the dialog closes', async () => {
+  const saved = {
+    id: 62,
+    plugin_name: 'ExamplePlugin',
+    status: 'running',
+    created_at: '2026-09-05T00:00:00Z',
+  }
+  pluginService.getHistory.mockResolvedValue({ items: [saved], next_cursor: null })
+  pluginService.getExecution.mockResolvedValue(saved)
+  pluginService.getResults.mockResolvedValue({ items: [], cursor: 0 })
+  const wrapper = mountHistory()
+  await flushPromises()
+  await viewRow(wrapper)
+  await flushPromises()
+  pluginService.getHistory.mockResolvedValue({
+    items: [{ ...saved, status: 'completed' }],
+    next_cursor: null,
+  })
+  await dialog().get('button[aria-label="Close plugin results"]').trigger('click')
+  await flushPromises()
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  expect(wrapper.get('tbody tr').text()).toContain('Completed')
 })

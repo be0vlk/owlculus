@@ -68,18 +68,6 @@
         {{ execution.error.message }}
       </v-alert>
       <v-card variant="outlined" class="mb-6">
-        <v-card-title class="d-flex align-center pa-4 bg-surface">
-          <v-icon icon="mdi-information" color="primary" size="large" class="me-3" />
-          <div class="flex-grow-1">
-            <div class="text-title-large font-weight-bold">Execution Information</div>
-            <div class="text-body-medium text-medium-emphasis">
-              Details and results for this hunt execution
-            </div>
-          </div>
-        </v-card-title>
-
-        <v-divider />
-
         <v-card-text class="pa-6">
           <v-row>
             <v-col cols="12" md="6">
@@ -105,16 +93,6 @@
                 >
                   {{ getStatusText(execution.status) }}
                 </v-chip>
-              </div>
-            </v-col>
-            <v-col cols="12" md="6">
-              <div class="mb-4">
-                <v-list-item-subtitle class="text-title-small font-weight-medium mb-1">
-                  Case
-                </v-list-item-subtitle>
-                <v-list-item-title class="text-body-large">
-                  {{ execution.case?.case_number || `Case #${execution.case_id}` }}
-                </v-list-item-title>
               </div>
             </v-col>
             <v-col cols="12" md="6">
@@ -147,7 +125,13 @@
                 </v-list-item-title>
               </div>
             </v-col>
-            <v-col cols="12" md="6">
+            <v-col
+              v-if="
+                execution.completed_at || (execution.status === 'running' && execution.started_at)
+              "
+              cols="12"
+              md="6"
+            >
               <div class="mb-4">
                 <v-list-item-subtitle class="text-title-small font-weight-medium mb-1">
                   {{ execution.completed_at ? 'Completed At' : 'Duration' }}
@@ -156,9 +140,7 @@
                   {{
                     execution.completed_at
                       ? formatDate(execution.completed_at)
-                      : execution.status === 'running' && execution.started_at
-                        ? calculateDuration(execution.started_at, now)
-                        : ''
+                      : calculateDuration(execution.started_at, now)
                   }}
                 </v-list-item-title>
               </div>
@@ -210,7 +192,12 @@
                 <v-expansion-panel-title>
                   <div class="d-flex align-center flex-grow-1">
                     <v-avatar :color="getStatusColor(step.status)" class="me-3" size="32">
-                      <v-icon :icon="getStatusIcon(step.status)" color="white" size="small" />
+                      <v-icon
+                        :aria-label="getStatusText(step.status)"
+                        :icon="getStatusIcon(step.status)"
+                        color="white"
+                        size="small"
+                      />
                     </v-avatar>
                     <div class="flex-grow-1">
                       <div class="text-body-large font-weight-medium">
@@ -220,14 +207,6 @@
                         {{ step.step_id }} • {{ formatDuration(step) }}
                       </div>
                     </div>
-                    <v-chip
-                      :color="getStatusColor(step.status)"
-                      class="mr-2"
-                      size="small"
-                      variant="flat"
-                    >
-                      {{ step.status }}
-                    </v-chip>
                   </div>
                 </v-expansion-panel-title>
                 <v-expansion-panel-text>
@@ -258,7 +237,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHuntStore } from '@/stores/huntStore.js'
 import { huntService } from '@/services/hunt'
-import { useNotifications } from '@/composables/useNotifications'
+import { notifyError } from '@/utils/toast'
 import { formatDate } from '@/composables/dateUtils'
 import {
   calculateDuration,
@@ -277,7 +256,6 @@ import HuntStepResults from '@/components/hunts/HuntStepResults.vue'
 const route = useRoute()
 const router = useRouter()
 const huntStore = useHuntStore()
-const { showNotification } = useNotifications()
 
 const loading = ref(true)
 const execution = computed(() => {
@@ -322,10 +300,9 @@ const loadExecution = async () => {
 const handleCancelExecution = async () => {
   const owner = workflow
   try {
-    const result = await huntStore.cancelExecution(executionId.value)
-    if (result && owner?.isCurrent()) showNotification('Cancellation requested', 'info')
+    await huntStore.cancelExecution(executionId.value)
   } catch (err) {
-    if (owner?.isCurrent()) showNotification(err.message || 'Failed to cancel execution', 'error')
+    if (owner?.isCurrent()) notifyError(err.message || 'Failed to cancel execution')
   }
 }
 
@@ -338,12 +315,10 @@ const exportExecution = async (format) => {
     const artifact = await huntService.exportExecution(id, format)
     if (!owner?.isCurrent()) return
     downloadBlob(artifact, `hunt-execution-${id}.${format}`)
-    showNotification('Results exported successfully', 'success')
   } catch (error) {
     if (!owner?.isCurrent()) return
     console.error(`Failed to export ${format.toUpperCase()}:`, error)
     exportError.value = `Failed to export ${format.toUpperCase()}`
-    showNotification(`Failed to export ${format.toUpperCase()}`, 'error')
   } finally {
     if (owner?.isCurrent()) exportingPDF.value = false
   }

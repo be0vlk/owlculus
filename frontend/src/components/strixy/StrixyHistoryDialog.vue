@@ -49,12 +49,7 @@
           </p></template
         ></v-card-text
       >
-      <div class="strixy-dialog-actions">
-        <v-btn color="primary" prepend-icon="mdi-plus" :disabled="disabled" @click="emit('new')"
-          >New conversation</v-btn
-        >
-      </div></v-card
-    ></v-dialog
+    </v-card></v-dialog
   >
 </template>
 
@@ -67,9 +62,8 @@ const props = defineProps({
   messages: { type: Array, default: () => [] },
   conversationId: { type: [String, Number], default: null },
   loading: { type: Boolean, default: false },
-  disabled: { type: Boolean, default: false },
 })
-const emit = defineEmits(['select', 'new'])
+const emit = defineEmits(['select'])
 const open = defineModel({ type: Boolean, default: false })
 const query = ref('')
 

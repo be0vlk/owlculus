@@ -50,9 +50,6 @@
           class="mb-4 d-block mx-auto"
         />
         <div class="text-title-large text-center">Loading case...</div>
-        <div class="text-body-medium text-medium-emphasis text-center">
-          Please wait while we load your case data
-        </div>
       </v-card>
     </template>
 
@@ -64,7 +61,7 @@
       <v-window v-model="activeCaseTab" class="case-tab-window" :touch="false" :transition="false">
         <v-window-item value="entities" eager :transition="false">
           <div class="py-4">
-            <v-row class="mb-4" no-gutters>
+            <v-row v-if="userRole !== 'Analyst'" class="mb-4" no-gutters>
               <v-col cols="auto">
                 <v-btn color="primary" prepend-icon="mdi-plus" @click="openNewEntityModal">
                   Add Entity
@@ -75,7 +72,7 @@
             <EntityDataTable
               ref="entityTableRef"
               :case-id="caseId"
-              @create="openNewEntityModal"
+              :can-edit="userRole !== 'Analyst'"
               @view="showEntityDetails"
             />
           </div>
@@ -129,22 +126,12 @@
             <v-card variant="outlined">
               <v-card-title class="d-flex flex-wrap ga-2 align-center text-wrap">
                 <span><v-icon start>mdi-note-text</v-icon>Case Notes</span>
-                <v-spacer />
-                <v-chip
-                  :color="isEditingNotes ? 'warning' : undefined"
-                  class="me-3"
-                  size="small"
-                  variant="tonal"
-                >
-                  {{ isEditingNotes ? 'Editing' : 'View Mode' }}
-                </v-chip>
               </v-card-title>
               <v-divider />
               <v-card-text class="pa-0">
                 <v-alert v-if="notesSaveError" type="error" class="mb-3">{{
                   notesSaveError
                 }}</v-alert>
-                <p v-if="notesSaveStatus" role="status">{{ notesSaveStatus }}</p>
                 <NoteEditor v-model="caseData.notes" :is-editing="isEditingNotes" />
               </v-card-text>
               <v-divider />
@@ -173,19 +160,6 @@
       </v-window>
     </div>
   </BaseDashboard>
-
-  <v-snackbar
-    v-model="snackbar.show"
-    :color="snackbar.color"
-    :timeout="snackbar.timeout"
-    location="top center"
-    :role="snackbar.color === 'error' ? 'alert' : 'status'"
-  >
-    {{ snackbar.text }}
-    <template #actions>
-      <v-btn variant="text" @click="closeNotification">Close</v-btn>
-    </template>
-  </v-snackbar>
 
   <CaseDetailsPanel
     v-if="caseData"
@@ -263,21 +237,9 @@
     @keydown.esc="handleSkipEditEntity"
   >
     <v-card>
-      <v-card-title id="entity-created-dialog-title" class="d-flex align-center">
-        <v-icon color="success" start>mdi-check-circle</v-icon>
-        Entity Created Successfully
+      <v-card-title id="entity-created-dialog-title" class="text-wrap">
+        Open {{ getEntityDisplayName(createdEntity) }} to add more details?
       </v-card-title>
-
-      <v-card-text>
-        <p class="text-body-large mb-4">
-          Your entity <strong>{{ getEntityDisplayName(createdEntity) }}</strong> has been created
-          successfully.
-        </p>
-
-        <p class="text-body-medium text-medium-emphasis">
-          Would you like to open the entity details to add more information and edit its properties?
-        </p>
-      </v-card-text>
 
       <v-card-actions>
         <v-spacer />
@@ -295,7 +257,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useActiveCaseStore } from '../stores/activeCase'
-import { useNotifications } from '../composables/useNotifications'
+import { notify, notifyError } from '../utils/toast'
 import { useDialogFocusRestore } from '../composables/useDialogFocusRestore'
 import BaseDashboard from '../components/BaseDashboard.vue'
 import CaseDetailsPanel from '../components/CaseDetailsPanel.vue'
@@ -322,7 +284,6 @@ const router = useRouter()
 const authStore = useAuthStore()
 const activeCase = useActiveCaseStore()
 const caseId = computed(() => activeCase.activeCaseId)
-const { snackbar, showNotification, closeNotification } = useNotifications()
 const loading = ref(false)
 const error = ref(null)
 const caseData = ref(null)
@@ -357,19 +318,18 @@ const selectedEvidenceForContent = ref(null)
 const isEditingNotes = ref(false)
 const savingNotes = ref(false)
 const notesSaveError = ref('')
-const notesSaveStatus = ref('')
 const originalNotes = ref('')
 const exportingCase = ref(false)
 
 const userRole = computed(() => authStore.user?.role || 'Analyst')
 
-const availableTabs = [
+const availableTabs = computed(() => [
   { name: 'entities', label: 'Entities' },
   { name: 'evidence', label: 'Evidence' },
   { name: 'notes', label: 'Notes' },
-  { name: 'runs', label: 'Plugins & Hunts' },
+  { name: 'runs', label: userRole.value === 'Analyst' ? 'Plugins' : 'Plugins & Hunts' },
   { name: 'tasks', label: 'Tasks' },
-]
+])
 
 const requestedCaseTab = computed(() => {
   const tab = route.query.tab
@@ -390,13 +350,13 @@ watch(
 const activeCaseTab = computed({
   get: () => {
     const requestedTab = requestedCaseTab.value
-    return availableTabs.some((tab) => tab.name === requestedTab)
+    return availableTabs.value.some((tab) => tab.name === requestedTab)
       ? requestedTab
-      : availableTabs[0]?.name
+      : availableTabs.value[0]?.name
   },
   set: (tabName) => {
     const query = { ...route.query }
-    if (tabName === availableTabs[0]?.name) {
+    if (tabName === availableTabs.value[0]?.name) {
       delete query.tab
     } else {
       query.tab = tabName
@@ -460,7 +420,6 @@ function applyCaseMetadata(data) {
 
 const startEditingNotes = () => {
   notesSaveError.value = ''
-  notesSaveStatus.value = ''
   originalNotes.value = caseData.value?.notes || ''
   isEditingNotes.value = true
 }
@@ -479,9 +438,8 @@ const saveNotes = async () => {
   try {
     savingNotes.value = true
     notesSaveError.value = ''
-    notesSaveStatus.value = ''
     await caseService.updateCase(caseId.value, { notes: caseData.value.notes })
-    notesSaveStatus.value = 'Notes saved'
+    notify('Notes saved')
     originalNotes.value = caseData.value.notes
     isEditingNotes.value = false
   } catch {
@@ -589,10 +547,9 @@ const handleExportCase = async () => {
     const artifact = await caseService.exportCase(caseId.value)
     const safeCaseNumber = caseData.value.case_number.replace(/[\\/]/g, '-')
     downloadBlob(artifact, `${safeCaseNumber}-export.zip`)
-    showNotification('Case exported successfully', 'success')
   } catch (error) {
     console.error('Failed to export case:', error)
-    showNotification('Failed to export case', 'error')
+    notifyError('Failed to export case')
   } finally {
     exportingCase.value = false
   }

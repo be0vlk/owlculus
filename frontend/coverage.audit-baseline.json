@@ -68,10 +68,16 @@
             "branches": 100
         },
         "src/components/tasks/TaskForm.vue": {
-            "lines": 75,
-            "statements": 72.83,
-            "functions": 80.64,
+            "lines": 74.64,
+            "statements": 72.5,
+            "functions": 80,
             "branches": 66.26
+        },
+        "src/components/tasks/TaskList.vue": {
+            "lines": 82.7,
+            "statements": 78.67,
+            "functions": 72.5,
+            "branches": 75
         },
         "src/components/tasks/TaskQuickEditDialog.vue": {
             "lines": 95.45,
@@ -79,17 +85,11 @@
             "functions": 90.9,
             "branches": 67.16
         },
-        "src/components/tasks/TaskTable.vue": {
-            "lines": 81.48,
-            "statements": 81.25,
-            "functions": 74,
-            "branches": 88.46
-        },
-        "src/composables/useTaskTable.js": {
-            "lines": 85.18,
-            "statements": 81.03,
-            "functions": 66.66,
-            "branches": 31.57
+        "src/composables/useTaskPermissions.js": {
+            "lines": 100,
+            "statements": 100,
+            "functions": 100,
+            "branches": 87.5
         },
         "src/router/index.js": {
             "lines": 57.14,

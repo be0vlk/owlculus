@@ -1,10 +1,10 @@
 <template>
-  <v-dialog v-model="open" max-width="580" scrollable aria-label="Share this conversation"
+  <v-dialog v-model="open" max-width="580" scrollable :aria-label="title"
     ><v-card
       class="strixy-dialog"
       rounded="xl"
-      title="Share this conversation"
-      subtitle="Give your case team a fixed copy."
+      :title="title"
+      :subtitle="throughMessage ? 'Give your case team a fixed copy.' : undefined"
     >
       <template #append>
         <v-btn icon="mdi-close" variant="text" aria-label="Close sharing" @click="open = false" />
@@ -27,7 +27,7 @@
           >Create snapshot</v-btn
         >
         <p v-if="error" class="dialog-note" role="status">{{ error }}</p>
-        <h3 class="shared-heading">Shared snapshots</h3>
+        <h3 v-if="shares.length" class="shared-heading">Shared snapshots</h3>
         <div v-for="share in shares" :key="share.id" class="shared-snapshot">
           <v-text-field
             :model-value="shareLink(share.id)"
@@ -42,7 +42,6 @@
             >
           </div>
         </div>
-        <p v-if="!shares.length" class="dialog-note">No snapshots have been shared.</p>
         <details class="sharing-details">
           <summary>How access works</summary>
           <p>
@@ -57,6 +56,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { formatDate } from '@/composables/dateUtils'
 
 const props = defineProps({
@@ -68,6 +68,9 @@ const props = defineProps({
 })
 const emit = defineEmits(['create', 'revoke'])
 const open = defineModel({ type: Boolean, default: false })
+const title = computed(() =>
+  props.throughMessage ? 'Share this conversation' : 'Shared snapshots',
+)
 
 const shareLink = (id) =>
   `${window.location.origin}/case/${props.caseId}/strixy?share=${encodeURIComponent(id)}`

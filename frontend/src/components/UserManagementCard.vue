@@ -74,6 +74,7 @@
       item-value="id"
       class="elevation-0 admin-dashboard-table"
       hover
+      @contextmenu:row="(event, { item }) => contextMenu.open(event, rowItems(item))"
     >
       <template #[`item.username`]="{ item }">
         <div class="py-2" style="min-width: 220px; overflow-wrap: anywhere">
@@ -114,31 +115,14 @@
             <v-icon>mdi-pencil</v-icon>
             <v-tooltip activator="parent" location="top"> Edit {{ item.username }} </v-tooltip>
           </v-btn>
-          <v-menu v-if="canResetPassword(item) || canDeleteUser(item)">
-            <template #activator="{ props: menuProps }">
-              <v-btn
-                v-bind="menuProps"
-                icon="mdi-dots-vertical"
-                size="small"
-                variant="text"
-                :aria-label="`More actions for ${item.username}`"
-              />
-            </template>
-            <v-list>
-              <v-list-item
-                v-if="canResetPassword(item)"
-                prepend-icon="mdi-key"
-                :title="`Reset password for ${item.username}`"
-                @click="resetPassword(item)"
-              />
-              <v-list-item
-                v-if="canDeleteUser(item)"
-                prepend-icon="mdi-delete"
-                :title="`Delete ${item.username}`"
-                @click="handleDeleteUser(item)"
-              />
-            </v-list>
-          </v-menu>
+          <v-btn
+            v-if="hasItems(rowItems(item))"
+            icon="mdi-dots-vertical"
+            size="small"
+            variant="text"
+            :aria-label="`More actions for ${item.username}`"
+            @click.stop="contextMenu.open($event, rowItems(item))"
+          />
         </div>
       </template>
 
@@ -193,14 +177,16 @@
 
 <script setup>
 import { userDisplayName } from '@/utils/userDisplay'
+import { notify, notifyError } from '@/utils/toast'
 import { computed, onMounted, ref, watch } from 'vue'
 import { formatDate } from '@/composables/dateUtils'
+import { hasItems, useContextMenu } from '@/composables/useContextMenu'
 import { userService } from '@/services/user'
 import { useAuthStore } from '@/stores/auth'
 import UserModal from './UserModal.vue'
 import PasswordResetModal from './PasswordResetModal.vue'
 
-const emit = defineEmits(['notification', 'confirmDelete', 'invite', 'count'])
+const emit = defineEmits(['confirmDelete', 'invite', 'count'])
 const authStore = useAuthStore()
 
 const users = ref([])
@@ -250,6 +236,28 @@ const canEditUser = (targetUser) => {
 }
 const canResetPassword = canEditUser
 
+const contextMenu = useContextMenu()
+const rowItems = (user) => [
+  {
+    title: `Edit ${user.username}`,
+    icon: 'mdi-pencil',
+    show: canEditUser(user),
+    action: () => editUser(user),
+  },
+  {
+    title: `Reset password for ${user.username}`,
+    icon: 'mdi-key',
+    show: canResetPassword(user),
+    action: () => resetPassword(user),
+  },
+  {
+    title: `Delete ${user.username}`,
+    icon: 'mdi-delete',
+    show: canDeleteUser(user),
+    action: () => handleDeleteUser(user),
+  },
+]
+
 const loadUsers = async () => {
   try {
     loading.value = true
@@ -281,10 +289,6 @@ const handleUserSaved = (user) => {
     users.value.push(user)
   }
   closeUserModal()
-  emit('notification', {
-    text: `User '${userDisplayName(user)}' saved successfully`,
-    color: 'success',
-  })
 }
 
 const resetPassword = (user) => {
@@ -299,7 +303,7 @@ const closePasswordResetModal = () => {
 
 const handlePasswordResetSaved = () => {
   closePasswordResetModal()
-  emit('notification', { text: 'Password has been reset successfully', color: 'success' })
+  notify('Password has been reset successfully')
 }
 
 const handleDeleteUser = (user) => {
@@ -312,13 +316,9 @@ const handleDeleteUser = (user) => {
       try {
         await userService.deleteUser(user.id)
         users.value = users.value.filter((u) => u.id !== user.id)
-        emit('notification', {
-          text: `User '${userDisplayName(user)}' deleted successfully`,
-          color: 'success',
-        })
       } catch (err) {
         console.error('Error deleting user:', err)
-        emit('notification', { text: 'Failed to delete user. Please try again.', color: 'error' })
+        notifyError('Failed to delete user. Please try again.')
         throw err
       }
     },

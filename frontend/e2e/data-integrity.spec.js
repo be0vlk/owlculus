@@ -229,7 +229,6 @@ for (const kind of ['Evidence download', 'Case export']) {
       .soft(page.getByText(isExport ? 'Failed to export case' : /Failed to download evidence/i))
       .toBeVisible()
     expect(artifacts).toHaveLength(0)
-    await expect(page.getByText('Case exported successfully', { exact: true })).toHaveCount(0)
     await restore()
     const artifact = await download(page, control, isExport ? 'retry.zip' : 'retry.txt')
     if (isExport) {

@@ -4,13 +4,11 @@ import { useAuthStore } from '@/stores/auth'
 import { useTaskStore } from '@/stores/taskStore'
 import { caseService } from '@/services/case'
 import { TASK_STATUS_OPTIONS } from '@/constants/tasks'
-import { useNotifications } from './useNotifications'
 
 export function useBulkTaskActions(displayedTasks) {
   const context = useActiveCaseStore()
   const auth = useAuthStore()
   const store = useTaskStore()
-  const { snackbar, showSuccess } = useNotifications()
   const selection = ref([])
   const kind = ref(null)
   const value = ref(undefined)
@@ -60,7 +58,9 @@ export function useBulkTaskActions(displayedTasks) {
   // A sentinel makes unassignment an explicit choice, distinct from an untouched field.
   const assigneeOptions = computed(() => [
     { value: 'unassigned', title: 'Unassigned' },
-    ...users.value.map((user) => ({ value: user.id, title: user.username })),
+    ...[...users.value]
+      .sort((a, b) => a.username.localeCompare(b.username))
+      .map((user) => ({ value: user.id, title: user.username })),
   ])
   const canSubmit = computed(
     () =>
@@ -167,7 +167,6 @@ export function useBulkTaskActions(displayedTasks) {
       if (acknowledged.size === ids.length) {
         pending.value = false
         close()
-        showSuccess(`${ids.length} Tasks updated`)
       } else {
         feedback.value = `${acknowledged.size} Tasks updated; ${ids.length - acknowledged.size} not updated. Retry the remaining available Tasks.`
         await reconcile(isCurrent)
@@ -195,7 +194,6 @@ export function useBulkTaskActions(displayedTasks) {
       users.value = []
       usersError.value = ''
       usersLoading.value = false
-      snackbar.value.show = false
       loadUsers()
     },
     { immediate: true, flush: 'sync' },
@@ -218,7 +216,6 @@ export function useBulkTaskActions(displayedTasks) {
     canUpdate,
     canSubmit,
     assigneeOptions,
-    snackbar,
     open,
     close,
     submit,

@@ -42,7 +42,8 @@ const caseUsers = ref([])
 
 onMounted(async () => {
   try {
-    caseUsers.value = await caseService.getCaseUsers(props.task.case_id)
+    const users = await caseService.getCaseUsers(props.task.case_id)
+    caseUsers.value = [...users].sort((a, b) => a.username.localeCompare(b.username))
   } catch (error) {
     console.error('Failed to load data:', error)
   }

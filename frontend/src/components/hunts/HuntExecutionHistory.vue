@@ -184,10 +184,12 @@ const categoryOptions = computed(() => {
   const categories = [
     ...new Set(props.executions.map((exec) => exec.hunt_category).filter(Boolean)),
   ]
-  return categories.map((category) => ({
-    title: category.charAt(0).toUpperCase() + category.slice(1),
-    value: category,
-  }))
+  return categories
+    .map((category) => ({
+      title: category.charAt(0).toUpperCase() + category.slice(1),
+      value: category,
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title))
 })
 
 const hasActiveFilters = computed(() => {

@@ -66,7 +66,7 @@ test('two readers share a fixed snapshot and keep an independent follow-up after
     await viewer.getByRole('button', { name: /Review details/ }).click()
     await viewer.getByRole('dialog').locator('.v-list-item').first().click()
     await expect(viewer.getByRole('dialog')).toContainText(fixture.cases[0].case_number)
-    await viewer.getByRole('button', { name: 'Close source' }).click()
+    await viewer.getByRole('button', { name: 'Close source preview', exact: true }).click()
     await json(
       await request.post(`${detail}/messages`, {
         headers: fixture.headers,
@@ -88,7 +88,7 @@ test('two readers share a fixed snapshot and keep an independent follow-up after
     await expect(viewer.getByText('Snapshot unavailable.', { exact: false })).toBeVisible()
     await page.getByRole('button', { name: 'Close sharing', exact: true }).click()
     await page.getByRole('button', { name: 'Conversation actions', exact: true }).click()
-    await page.getByText('Delete conversation', { exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Delete conversation', exact: true }).click()
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect
       .poll(async () => (await request.get(detail, { headers: fixture.headers })).status())

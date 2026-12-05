@@ -31,7 +31,6 @@
                 <div v-else-if="tokenValidation && !tokenValidation.valid" class="text-center py-4">
                   <v-alert class="mb-4" type="error" variant="tonal">
                     <div class="d-flex align-center">
-                      <v-icon start>mdi-alert-circle</v-icon>
                       <div>
                         <div class="font-weight-bold">Invalid Invite</div>
                         <div class="text-body-medium">{{ tokenValidation.error }}</div>
@@ -81,8 +80,6 @@
                     ]"
                     required
                     class="mb-4"
-                    hint="Choose a unique username for your account"
-                    persistent-hint
                   />
 
                   <v-text-field
@@ -97,8 +94,6 @@
                     ]"
                     required
                     class="mb-4"
-                    hint="This will be used for account recovery"
-                    persistent-hint
                   />
 
                   <v-text-field
@@ -114,8 +109,6 @@
                     ]"
                     required
                     class="mb-4"
-                    hint="Choose a strong password with at least 8 characters"
-                    persistent-hint
                     @click:append-inner="showPassword = !showPassword"
                   />
 

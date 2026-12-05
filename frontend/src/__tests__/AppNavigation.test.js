@@ -7,6 +7,7 @@ import App from '../App.vue'
 import { createAppRouter } from '../router'
 import { useAuthStore } from '../stores/auth'
 import { useActiveCaseStore } from '../stores/activeCase'
+import { toasts, notify } from '../utils/toast'
 import { caseService } from '../services/case'
 import { clientService } from '../services/client'
 
@@ -33,6 +34,7 @@ const cases = [
 ]
 
 beforeEach(() => {
+  toasts.value = []
   localStorage.clear()
   sessionStorage.clear()
   pinia = createPinia()
@@ -261,18 +263,19 @@ it('does not restore a deleted client when a background refresh finishes', async
   expect(wrapper.get('.v-data-table tbody').text()).not.toContain('Acme')
 })
 
-it('automatically dismisses case notifications after four seconds', async () => {
+it('shows each toast in turn and dismisses it after five seconds', async () => {
   const { wrapper } = await openApp('/cases')
-  const activeCase = useActiveCaseStore()
   vi.useFakeTimers()
   try {
-    activeCase.notification = 'Case "2609-01" created successfully'
+    notify('First toast')
+    notify('Second toast')
     await wrapper.vm.$nextTick()
-    await vi.advanceTimersByTimeAsync(3500)
-    expect(activeCase.notification).toContain('created successfully')
+    const snackbars = () => wrapper.findAllComponents({ name: 'VSnackbar' })
+    expect(snackbars()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(4500)
+    expect(snackbars()[0].props('modelValue')).toBe(true)
     await vi.advanceTimersByTimeAsync(1000)
-    expect(activeCase.notification).toBe('')
-    expect(wrapper.findAllComponents({ name: 'VSnackbar' })[0].props('modelValue')).toBe(false)
+    expect(snackbars()[0].props('modelValue')).toBe(false)
   } finally {
     vi.useRealTimers()
   }

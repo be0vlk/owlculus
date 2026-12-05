@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
-import { mountWithVuetify } from './helpers/vuetify'
+import { menuItems, mountWithVuetify, pickMenuItem, rightClick } from './helpers/vuetify'
+import ContextMenuHost from '../ContextMenuHost.vue'
 import ApiKeyManagementCard from '../ApiKeyManagementCard.vue'
 import api from '@/services/api'
+import { toasts } from '@/utils/toast'
 
 vi.mock('@/services/api', () => ({ default: { get: vi.fn(), put: vi.fn(), delete: vi.fn() } }))
 
 let wrapper
 beforeEach(() => {
+  toasts.value = []
   vi.clearAllMocks()
   api.get.mockResolvedValue({ data: { shodan: { name: 'Shodan API' } } })
 })
@@ -56,7 +59,7 @@ it('does not report success for an invalid API-key keyboard submission', async (
   await form.trigger('submit')
   await flushPromises()
   expect(api.put).not.toHaveBeenCalled()
-  expect(wrapper.emitted('notification')).toBeUndefined()
+  expect(toasts.value).toEqual([])
   expect(dialog().text()).toContain('Provider is required')
   expect(dialog().text()).toContain('API key is required')
 })
@@ -75,10 +78,7 @@ it('adds and edits through the same PUT, keeping the stored key when none is ent
     ],
     ['/api/admin/configuration/api-keys/shodan', { name: 'Shodan API' }],
   ])
-  expect(wrapper.emitted('notification')).toEqual([
-    [{ text: 'API key added successfully!', color: 'success' }],
-    [{ text: 'API key updated successfully!', color: 'success' }],
-  ])
+  expect(toasts.value).toEqual([])
 })
 
 it.each(['add', 'update', 'delete'])(
@@ -90,14 +90,40 @@ it.each(['add', 'update', 'delete'])(
       [{ response: { data: { detail: 'Provider is unavailable' } } }, 'Provider is unavailable'],
       [new Error('Network unavailable'), `Failed to ${verb} API key`],
     ]) {
+      toasts.value = []
       await mountCard()
       api[method].mockRejectedValueOnce(failure)
       await actions[verb]()
       await flushPromises()
-      expect(wrapper.emitted('notification')).toEqual([[{ text: message, color: 'error' }]])
+      expect(toasts.value).toEqual([{ text: message, color: 'error', role: 'alert' }])
       expect(wrapper.get('[aria-label="Edit Shodan API Key"]').element.disabled).toBe(false)
       wrapper.unmount()
       wrapper = null
     }
   },
 )
+
+it('edits and deletes a key from its right-click menu', async () => {
+  wrapper = mountWithVuetify(
+    {
+      components: { ApiKeyManagementCard, ContextMenuHost },
+      template: '<v-app><ApiKeyManagementCard /><ContextMenuHost /></v-app>',
+    },
+    { attachTo: document.body },
+  )
+  await flushPromises()
+  const card = wrapper.findComponent(ApiKeyManagementCard)
+  expect(rightClick(wrapper.get('thead th')).defaultPrevented).toBe(false)
+  expect(rightClick(wrapper.get('tbody td')).defaultPrevented).toBe(true)
+  await flushPromises()
+  expect(menuItems()).toEqual(['Edit', 'Delete'])
+  await pickMenuItem('Edit')
+  expect(dialog().text()).toContain('Edit API Key - Shodan')
+
+  rightClick(wrapper.get('tbody td'))
+  await flushPromises()
+  await pickMenuItem('Delete')
+  api.delete.mockResolvedValue({})
+  await card.emitted('confirmDelete')[0][0].onConfirm()
+  expect(api.delete).toHaveBeenCalledWith('/api/admin/configuration/api-keys/shodan')
+})

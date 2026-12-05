@@ -93,6 +93,7 @@ import { useId, ref, watch } from 'vue'
 import { inviteService } from '../services/invite'
 import { ROLE_OPTIONS } from '@/constants/roles'
 import ModalActions from './ModalActions.vue'
+import { notify } from '@/utils/toast'
 
 const props = defineProps({
   show: {
@@ -129,10 +130,7 @@ const handleClose = () => {
 const copyToClipboard = async () => {
   try {
     await navigator.clipboard.writeText(inviteLink.value)
-    successMessage.value = 'Invite link copied to clipboard!'
-    setTimeout(() => {
-      successMessage.value = null
-    }, 3000)
+    notify('Invite link copied to clipboard!')
   } catch {
     error.value = 'Failed to copy to clipboard'
   }

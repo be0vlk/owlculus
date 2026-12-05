@@ -1,7 +1,10 @@
 <template>
   <BaseDashboard compact title="Strixy" class="strixy-page">
     <template #header>
-      <header class="d-flex flex-wrap align-center ga-4 mb-6">
+      <header
+        class="d-flex flex-wrap align-center ga-4 mb-6"
+        @contextmenu="contextMenu.open($event, conversationItems)"
+      >
         <div class="d-flex align-center ga-3">
           <div>
             <h1 class="text-headline-small font-weight-bold">Strixy</h1>
@@ -21,12 +24,12 @@
             ><span>Conversations</span></v-btn
           >
           <v-btn
-            v-if="!sharedSnapshot && shareableMessages.length"
+            v-if="!sharedSnapshot && (shareableMessages.length || shares.length)"
             variant="text"
             prepend-icon="mdi-share-variant-outline"
             aria-label="Share conversation"
             :disabled="sharing"
-            @click="openSharing(shareableMessages.at(-1).id)"
+            @click="openSharing(shareableMessages.at(-1)?.id ?? null)"
             ><span>Share</span></v-btn
           >
           <v-btn
@@ -37,40 +40,14 @@
             @click="handleNewChat"
             ><span>New chat</span></v-btn
           >
-          <v-menu v-if="conversationId && !sharedSnapshot" location="bottom end"
-            ><template #activator="{ props }"
-              ><v-btn
-                v-bind="props"
-                icon="mdi-dots-horizontal"
-                size="small"
-                variant="text"
-                aria-label="Conversation actions" /></template
-            ><v-list>
-              <v-list-item
-                title="Export conversation"
-                prepend-icon="mdi-download"
-                :disabled="!hasUserMessages || loading"
-                @click="exportChat"
-              />
-              <v-list-item
-                v-if="latestRun"
-                title="Reanalyze current data"
-                prepend-icon="mdi-refresh"
-                :disabled="!canChat || loading"
-                @click="controlRun('reanalyze')"
-              />
-              <v-list-item
-                title="Shared snapshots"
-                prepend-icon="mdi-share-variant-outline"
-                @click="sharingOpen = true"
-              />
-              <v-list-item
-                title="Delete conversation"
-                prepend-icon="mdi-delete-outline"
-                :disabled="changingConversation"
-                @click="handleDelete"
-              /> </v-list
-          ></v-menu>
+          <v-btn
+            v-if="hasItems(conversationItems)"
+            icon="mdi-dots-horizontal"
+            size="small"
+            variant="text"
+            aria-label="Conversation actions"
+            @click.stop="contextMenu.open($event, conversationItems)"
+          />
         </div>
       </header>
     </template>
@@ -135,6 +112,7 @@
             :message="message"
             :shared="!!sharedSnapshot"
             :sharing="sharing"
+            :continue-offered="!!canContinue && message.position === latestRun.position + 1"
             @review="reviewIndex = index"
             @share="openSharing"
           />
@@ -178,9 +156,7 @@
             @keydown="composerKeydown"
           />
           <div class="strixy-composer-tools">
-            <span class="strixy-compose-hint">{{
-              loading ? 'Reviewing your sources…' : 'Enter to send'
-            }}</span
+            <span class="strixy-compose-hint">{{ loading ? '' : 'Enter to send' }}</span
             ><v-btn
               v-if="loading"
               icon="mdi-stop"
@@ -213,9 +189,7 @@
       :messages="messages"
       :conversation-id="conversationId"
       :loading="historyLoading"
-      :disabled="!!availabilityError || changingConversation"
       @select="selectConversation"
-      @new="handleNewChat"
     />
 
     <StrixyReviewDialog
@@ -247,9 +221,6 @@
       @revoke="revokeShare"
     />
     <ConfirmationDialog ref="confirmDialog" />
-    <v-snackbar v-model="exportError" timeout="5000" location="top center"
-      >Unable to export this conversation. Reopen it to check current access.</v-snackbar
-    >
   </BaseDashboard>
 </template>
 
@@ -269,6 +240,8 @@ import StrixyWelcome from '@/components/strixy/StrixyWelcome.vue'
 import { hasIncompleteReview, sourceLabel } from '@/utils/strixyDisplay'
 import { formatDate } from '@/composables/dateUtils'
 import { downloadBlob } from '@/utils/download'
+import { notifyError } from '@/utils/toast'
+import { hasItems, useContextMenu } from '@/composables/useContextMenu'
 
 const activeCase = useActiveCaseStore()
 const route = useRoute()
@@ -315,7 +288,6 @@ const historyLoading = ref(false)
 const sharingOpen = ref(false)
 const shareThroughId = ref(null)
 const reviewIndex = ref(null)
-const exportError = ref(false)
 const confirmDialog = ref(null)
 const messageInput = ref(null)
 const sourceLabels = computed(() =>
@@ -359,6 +331,32 @@ const shareableMessages = computed(() =>
 )
 const shareThroughMessage = computed(() =>
   shareableMessages.value.find((message) => message.id === shareThroughId.value),
+)
+const contextMenu = useContextMenu()
+const conversationItems = computed(() =>
+  conversationId.value && !sharedSnapshot.value
+    ? [
+        {
+          title: 'Export conversation',
+          icon: 'mdi-download',
+          disabled: !hasUserMessages.value || loading.value,
+          action: exportChat,
+        },
+        {
+          title: 'Reanalyze current data',
+          icon: 'mdi-refresh',
+          show: !!latestRun.value,
+          disabled: !canChat.value || loading.value,
+          action: () => controlRun('reanalyze'),
+        },
+        {
+          title: 'Delete conversation',
+          icon: 'mdi-delete-outline',
+          disabled: changingConversation.value,
+          action: handleDelete,
+        },
+      ]
+    : [],
 )
 const hasUserMessages = computed(() => messages.value.some((message) => message.role === 'user'))
 const progressLabel = computed(
@@ -493,7 +491,7 @@ async function exportChat() {
   if (!hasUserMessages.value) return
   const saved = await authorizedExport()
   if (!saved) {
-    exportError.value = true
+    notifyError('Unable to export this conversation. Reopen it to check current access.')
     return
   }
   const payload = {
@@ -532,6 +530,9 @@ onMounted(async () => {
   }
 })
 watch(() => route?.query.share, openLinkedShare)
+watch(sharingOpen, (open) => {
+  if (!open) shareThroughId.value = null
+})
 watch(
   () => conversationId.value,
   () => {

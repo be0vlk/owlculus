@@ -279,10 +279,12 @@ test('account change excludes former Case data through late response Back and re
     await expect(page).toHaveURL(/\/cases$/)
     await expect(page.getByRole('cell', { name: other.case_number, exact: true })).toBeVisible()
     await expect(page.getByText(original.notes, { exact: true })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: original.task.title, exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: original.task.title, exact: true })).toHaveCount(
+      0,
+    )
   }
   await expect(page.getByText(original.notes, { exact: true })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: original.task.title, exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: original.task.title, exact: true })).toHaveCount(0)
   await page.reload()
   const accessible = await json(await request.get('/api/cases/', { headers: second.headers }))
   expect(accessible.map((record) => record.id).sort()).toEqual(
@@ -338,34 +340,29 @@ test('Case lead assigns a Task and another Investigator completes the persisted 
   try {
     await loginUi(investigator, assignee.credentials)
     await investigator.getByRole('link', { name: 'Tasks', exact: true }).click()
-    await expect(investigator.getByRole('link', { name: title, exact: true })).toBeVisible()
+    await expect(investigator.getByRole('button', { name: title, exact: true })).toBeVisible()
     await investigator.reload()
     await investigator
       .getByRole('button', { name: `Update status for ${title}`, exact: true })
       .click()
-    const statusDialog = investigator.getByRole('dialog', { name: 'Update Status', exact: true })
-    await statusDialog.getByRole('combobox', { name: 'New Status', exact: true }).press('ArrowDown')
-    await investigator.getByRole('option', { name: 'Completed', exact: true }).click()
     const completed = investigator.waitForResponse(
       (response) =>
         response.request().method() === 'PUT' &&
         new URL(response.url()).pathname === `/api/tasks/${task.id}/status`,
     )
-    await statusDialog.getByRole('button', { name: 'Update', exact: true }).click()
+    await investigator.getByRole('menuitem', { name: 'Completed', exact: true }).click()
     expect(await json(await completed)).toMatchObject({
       id: task.id,
       status: 'completed',
       assigned_to_id: assignee.user.id,
     })
-    await expect(statusDialog).toBeHidden()
     for (const sessionPage of [investigator, page]) {
       await sessionPage.reload()
-      await sessionPage.getByText('All Tasks', { exact: true }).click()
+      await sessionPage.getByRole('button', { name: /^All · \d+$/ }).click()
+      await sessionPage.getByRole('button', { name: /^Completed \d+$/ }).click()
       await expect(
-        sessionPage
-          .getByRole('row')
-          .filter({ has: sessionPage.getByRole('link', { name: title, exact: true }) }),
-      ).toContainText('Completed')
+        sessionPage.getByRole('button', { name: `Update status for ${title}`, exact: true }),
+      ).toHaveText('Completed')
     }
     for (const headers of [lead.headers, assignee.headers]) {
       expect(await json(await request.get(`/api/tasks/${task.id}`, { headers }))).toMatchObject({

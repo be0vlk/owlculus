@@ -88,14 +88,22 @@
                   </v-col>
                   <v-col cols="12" sm="6">
                     <div v-if="task.completed_at" class="d-flex align-center mb-3">
-                      <v-icon icon="mdi-check-circle" size="small" class="me-2 text-success" />
+                      <v-icon
+                        icon="mdi-check-circle"
+                        size="small"
+                        class="me-2 text-medium-emphasis"
+                      />
                       <span class="text-body-medium text-medium-emphasis me-2">Completed:</span>
                       <span class="text-body-medium">
                         {{ formatDate(task.completed_at) }}
                       </span>
                     </div>
                     <div v-if="task.completed_by" class="d-flex align-center mb-3">
-                      <v-icon icon="mdi-account-check" size="small" class="me-2 text-success" />
+                      <v-icon
+                        icon="mdi-account-check"
+                        size="small"
+                        class="me-2 text-medium-emphasis"
+                      />
                       <span class="text-body-medium text-medium-emphasis me-2">Completed by:</span>
                       <span class="text-body-medium">{{ task.completed_by.username }}</span>
                     </div>
@@ -148,9 +156,8 @@
                                 ? 'mdi-check-circle'
                                 : 'mdi-close-circle'
                             "
-                            :color="task.custom_fields[field.name] ? 'success' : 'error'"
                             size="small"
-                            class="me-1"
+                            class="me-1 text-medium-emphasis"
                           />
                           {{ task.custom_fields[field.name] ? 'Yes' : 'No' }}
                         </span>
@@ -178,22 +185,26 @@
                 <v-card-text class="pa-4">
                   <div class="mb-4">
                     <div class="text-body-medium text-medium-emphasis mb-1">Status</div>
-                    <v-chip
-                      :color="TASK_STATUS_COLORS[task.status]"
-                      size="small"
-                      :class="{ 'cursor-pointer': canEditTask }"
+                    <component
+                      :is="canEditTask ? 'button' : 'div'"
+                      :type="canEditTask ? 'button' : undefined"
+                      class="detail-value text-body-medium"
+                      :class="{ 'text-warning': task.status === TASK_STATUS.BLOCKED }"
+                      :aria-label="canEditTask ? 'Change status' : undefined"
                       @click="canEditTask && openStatusDialog()"
                     >
                       {{ TASK_STATUS_LABELS[task.status] }}
-                    </v-chip>
+                    </component>
                   </div>
 
                   <div class="mb-4">
                     <div class="text-body-medium text-medium-emphasis mb-1">Priority</div>
-                    <v-chip :color="TASK_PRIORITY_COLORS[task.priority]" size="small">
-                      <v-icon size="small" start>{{ TASK_PRIORITY_ICONS[task.priority] }}</v-icon>
+                    <div class="text-body-medium">
+                      <v-icon size="small" class="me-1 text-medium-emphasis">
+                        {{ TASK_PRIORITY_ICONS[task.priority] }}
+                      </v-icon>
                       {{ TASK_PRIORITY_LABELS[task.priority] }}
-                    </v-chip>
+                    </div>
                   </div>
 
                   <div class="mb-4">
@@ -231,15 +242,11 @@
 
                   <div v-if="task.due_date" class="mb-4">
                     <div class="text-body-medium text-medium-emphasis mb-1">Due Date</div>
-                    <div :class="{ 'text-error': isOverdue }" class="text-body-medium">
-                      <v-icon
-                        v-if="isOverdue"
-                        icon="mdi-alert"
-                        size="small"
-                        color="error"
-                        class="me-1"
-                      />
+                    <div class="text-body-medium">
                       {{ formatDateOnly(task.due_date) }}
+                      <span v-if="isOverdue" class="text-medium-emphasis">
+                        · {{ dueLabel(task.due_date, task) }}
+                      </span>
                     </div>
                   </div>
                 </v-card-text>
@@ -296,11 +303,10 @@ import { useRoute } from 'vue-router'
 import { useTaskStore } from '@/stores/taskStore'
 import { useAuthStore } from '@/stores/auth'
 import {
+  TASK_STATUS,
   TASK_STATUS_LABELS,
   TASK_STATUS_OPTIONS,
-  TASK_STATUS_COLORS,
   TASK_PRIORITY_LABELS,
-  TASK_PRIORITY_COLORS,
   TASK_PRIORITY_ICONS,
 } from '@/constants/tasks'
 import TaskForm from '@/components/tasks/TaskForm.vue'
@@ -309,6 +315,7 @@ import TaskQuickEditDialog from '@/components/tasks/TaskQuickEditDialog.vue'
 import CustomFieldInput from '@/components/tasks/CustomFieldInput.vue'
 import BaseDashboard from '@/components/BaseDashboard.vue'
 import { formatDate, formatDateOnly } from '@/composables/dateUtils'
+import { daysUntil, dueLabel } from '@/composables/taskDates'
 import { caseService } from '@/services/case'
 
 const route = useRoute()
@@ -358,10 +365,8 @@ const canEditLimited = computed(() => {
   )
 })
 
-const isOverdue = computed(() => {
-  if (!task.value?.due_date || task.value.status === 'completed') return false
-  return new Date(task.value.due_date) < new Date()
-})
+const isOverdue = computed(() => (daysUntil(task.value?.due_date) ?? 0) < 0 && !isDone.value)
+const isDone = computed(() => task.value?.status === TASK_STATUS.COMPLETED)
 
 function openStatusDialog() {
   newStatus.value = task.value.status
@@ -437,3 +442,25 @@ onMounted(async () => {
   }
 })
 </script>
+
+<style scoped>
+.detail-value {
+  background: none;
+  border: 0;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+button.detail-value {
+  cursor: pointer;
+}
+
+button.detail-value:hover {
+  text-decoration: underline;
+}
+
+.detail-value.text-warning {
+  color: rgb(var(--v-theme-warning));
+}
+</style>

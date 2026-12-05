@@ -56,8 +56,6 @@ async function open() {
     attachTo: document.body,
   })
   await flushPromises()
-  await button(wrapper, 'View retained results').trigger('click')
-  await flushPromises()
 }
 afterEach(() => {
   wrapper?.unmount()
@@ -139,8 +137,6 @@ it.each(['resolve', 'reject'])(
     pluginService.getResults.mockResolvedValue(page([result('New content')]))
     await wrapper.setProps({ executionId: 2 })
     await flushPromises()
-    await button(wrapper, 'View retained results').trigger('click')
-    await flushPromises()
     pending[outcome](
       outcome === 'resolve' ? page([result('Old content')]) : { response: { status: 403 } },
     )
@@ -160,7 +156,6 @@ it('ignores a delayed result page after switching executions', async () => {
   pluginService.getResults.mockResolvedValue(page([result('New content')]))
   await wrapper.setProps({ executionId: 2 })
   await flushPromises()
-  await button(wrapper, 'View retained results').trigger('click')
   pending.resolve(page([result('Old content')]))
   await flushPromises()
   await vi.waitFor(() => expect(dialog().text()).toContain('New content'))
@@ -187,13 +182,16 @@ it('reloads the cleared prefix when access is restored and retrieval is retried'
   expect(dialog().text()).toContain('Restored')
 })
 
-it('keeps the dialog available when reopening cannot refresh execution metadata', async () => {
+it('shows a dismissible error when the first load fails', async () => {
   pluginService.getExecution.mockResolvedValue(state())
   pluginService.getResults.mockResolvedValue(page([result()]))
   await open()
   await dialog().get('button[aria-label="Close plugin results"]').trigger('click')
+  expect(wrapper.emitted('close')).toHaveLength(1)
+  wrapper.unmount()
   pluginService.getExecution.mockRejectedValue(new Error('offline'))
-  await button(wrapper, 'View retained results').trigger('click')
-  await flushPromises()
-  expect(dialog().text()).toContain('Retry retrieval')
+  await open()
+  expect(dialog().text()).toContain('Could not refresh investigation results')
+  await button(dialog(), 'Close').trigger('click')
+  expect(wrapper.emitted('close')).toHaveLength(1)
 })

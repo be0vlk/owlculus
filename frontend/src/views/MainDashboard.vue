@@ -1,46 +1,34 @@
 <template>
   <BaseDashboard title="Cases">
+    <template #header-actions>
+      <div class="d-flex align-center ga-2">
+        <v-btn
+          v-if="authStore.requiresAdmin()"
+          color="white"
+          variant="flat"
+          prepend-icon="mdi-plus"
+          @click="isNewCaseModalOpen = true"
+        >
+          New Case
+        </v-btn>
+        <v-btn
+          aria-label="Refresh case list"
+          color="white"
+          variant="text"
+          prepend-icon="mdi-refresh"
+          :loading="loading"
+          @click="loadData"
+        >
+          Refresh
+        </v-btn>
+      </div>
+    </template>
+
     <v-alert v-if="error" type="error" variant="tonal" class="mb-6" role="alert">
       {{ error }}
     </v-alert>
 
     <v-card variant="outlined">
-      <v-card-title class="d-flex flex-wrap align-center ga-3 pa-4 bg-surface">
-        <v-icon class="me-3" color="primary" icon="mdi-briefcase" size="large" />
-        <div class="flex-grow-1">
-          <div class="text-title-large font-weight-bold">Case Management</div>
-          <div class="text-body-medium text-medium-emphasis">
-            Manage investigations and assignments
-          </div>
-        </div>
-        <div class="d-flex align-center ga-2">
-          <v-btn
-            size="small"
-            v-if="authStore.requiresAdmin()"
-            color="primary"
-            prepend-icon="mdi-plus"
-            @click="isNewCaseModalOpen = true"
-          >
-            New Case
-          </v-btn>
-          <v-tooltip location="bottom" text="Refresh case list">
-            <template #activator="{ props }">
-              <v-btn
-                size="small"
-                aria-label="Refresh case list"
-                :loading="loading"
-                icon="mdi-refresh"
-                v-bind="props"
-                variant="outlined"
-                @click="loadData"
-              />
-            </template>
-          </v-tooltip>
-        </div>
-      </v-card-title>
-
-      <v-divider />
-
       <v-card-text class="pa-4">
         <v-row class="mb-0 align-center">
           <v-col cols="12" md="8">
@@ -159,19 +147,6 @@
     @close="isNewCaseModalOpen = false"
     @created="handleCaseCreated"
   />
-
-  <v-snackbar
-    v-model="snackbar.show"
-    :color="snackbar.color"
-    :timeout="snackbar.timeout"
-    location="top right"
-    :role="snackbar.color === 'error' ? 'alert' : 'status'"
-  >
-    {{ snackbar.text }}
-    <template #actions>
-      <v-btn variant="text" @click="closeNotification"> Close </v-btn>
-    </template>
-  </v-snackbar>
 </template>
 
 <script setup>
@@ -179,7 +154,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import BaseDashboard from '../components/BaseDashboard.vue'
 import NewCaseModal from '../components/NewCaseModal.vue'
 import { formatDate } from '../composables/dateUtils'
-import { useNotifications } from '../composables/useNotifications'
+import { notify } from '../utils/toast'
 import { useRoute, useRouter } from 'vue-router'
 import { useActiveCaseStore } from '../stores/activeCase'
 import { useAuthStore } from '../stores/auth'
@@ -191,7 +166,6 @@ const router = useRouter()
 const activeCase = useActiveCaseStore()
 const authStore = useAuthStore()
 const clientsStore = useClientsStore()
-const { snackbar, showNotification, closeNotification } = useNotifications()
 
 const loading = ref(true)
 const error = ref(null)
@@ -214,14 +188,14 @@ watch(
 
 const members = (item) => item.users?.filter((u) => !isStrixy(u)) ?? []
 
-const headers = [
+const headers = computed(() => [
   { title: 'Case Number', key: 'case_number' },
   { title: 'Title', key: 'title' },
   { title: 'Client', key: 'client_id' },
-  { title: 'Status', key: 'status' },
+  ...(showClosedCases.value ? [{ title: 'Status', key: 'status' }] : []),
   { title: 'Created', key: 'created_at' },
   { title: 'Assigned Users', key: 'users', sortable: false },
-]
+])
 
 const clientNames = computed(() =>
   Object.fromEntries(clientsStore.clients.map((client) => [client.id, client.name])),
@@ -300,14 +274,10 @@ const handleCaseCreated = async (newCase, { assignmentWarning } = {}) => {
   await loadData()
   isNewCaseModalOpen.value = false
   if (assignmentWarning) {
-    showNotification(
+    notify(
       `Case "${newCase?.case_number || 'New case'}" was created, but ${assignmentWarning}. Manage the case users to retry.`,
-      'warning',
     )
-  } else {
-    showNotification(`Case "${newCase?.case_number || 'New case'}" created successfully`)
   }
-  activeCase.notification = snackbar.value.text
   await activeCase.select(newCase.id, { overview: true })
 }
 

@@ -135,7 +135,8 @@ const availableUsers = computed(() =>
     .map((user) => ({
       ...user,
       displayText: `${user.email} - ${userDisplayName(user)} (${user.role})`,
-    })),
+    }))
+    .sort((a, b) => a.displayText.localeCompare(b.displayText)),
 )
 
 const selectedIsAnalyst = computed(

@@ -16,10 +16,6 @@
             <span class="text-headline-small">Change Password</span>
           </v-card-title>
           <v-card-text>
-            <p class="text-body-medium mb-6">
-              Update your password by entering your current password and a new password.
-            </p>
-
             <v-form @submit.prevent="handlePasswordChange">
               <v-row>
                 <v-col cols="12" md="6">

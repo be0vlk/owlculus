@@ -151,12 +151,6 @@ export const useHuntStore = defineStore('hunt', () => {
     )
   })
 
-  const completedExecutions = computed(() => {
-    return Object.values(activeExecutions.value).filter(
-      (execution) => execution.status === 'completed' || execution.status === 'partial',
-    )
-  })
-
   async function fetchHunts() {
     const request = generation
     try {
@@ -409,7 +403,6 @@ export const useHuntStore = defineStore('hunt', () => {
     error: visibleError,
 
     runningExecutions,
-    completedExecutions,
 
     openWorkflow,
     fetchHunts,

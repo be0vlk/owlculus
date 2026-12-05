@@ -5,13 +5,7 @@
     scrollable
     aria-label="Behind this answer"
     @update:model-value="!$event && emit('close')"
-    ><v-card
-      v-if="message"
-      class="strixy-dialog"
-      rounded="xl"
-      title="Behind this answer"
-      :subtitle="`${message.citations?.length || 0} source references`"
-    >
+    ><v-card v-if="message" class="strixy-dialog" rounded="xl" title="Behind this answer">
       <template #append>
         <v-btn
           icon="mdi-close"

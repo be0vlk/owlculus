@@ -113,7 +113,7 @@ const props = defineProps({
 defineEmits(['execute', 'view-details', 'retry'])
 
 // Same categories as plugins for consistency
-const categoryOptions = ['Person', 'Network', 'Company', 'Other']
+const categoryOptions = ['Company', 'Network', 'Person', 'Other']
 
 const searchQuery = ref('')
 const selectedCategory = ref(null)
