@@ -34,6 +34,7 @@ export function dueLabel(iso, task) {
   if (days < 0 && !done) return `${-days}d overdue`
   if (days === 0) return 'Today'
   if (days === 1) return 'Tomorrow'
-  if (days > 1 && days < 7) return weekday.format(new Date(iso))
-  return monthDay.format(new Date(iso))
+  const day = new Date(iso.slice(0, 10))
+  if (days > 1 && days < 7) return weekday.format(day)
+  return monthDay.format(day)
 }
