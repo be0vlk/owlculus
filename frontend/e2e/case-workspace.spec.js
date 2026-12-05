@@ -258,7 +258,9 @@ if (process.env.OWLCULUS_WORKSPACE_EVIDENCE === 'after') {
         await expect(page.getByRole('progressbar').first()).toBeVisible()
         await capture('loading')
         release()
-        await expect(page.getByText('No Entities Found', { exact: true })).toBeVisible()
+        await expect(
+          page.getByText('No entities have been added to this case yet', { exact: true }),
+        ).toBeVisible()
         await capture('empty')
         fail = true
         await page.reload()
@@ -268,7 +270,9 @@ if (process.env.OWLCULUS_WORKSPACE_EVIDENCE === 'after') {
         await capture('error')
         fail = false
         await page.getByRole('button', { name: 'Retry', exact: true }).click()
-        await expect(page.getByText('No Entities Found', { exact: true })).toBeVisible()
+        await expect(
+          page.getByText('No entities have been added to this case yet', { exact: true }),
+        ).toBeVisible()
         const entities = page.getByRole('tab', { name: 'Entities', exact: true })
         await entities.focus()
         await entities.press('ArrowRight')

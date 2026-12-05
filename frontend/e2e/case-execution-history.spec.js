@@ -139,7 +139,6 @@ async function verifyHistoryKeyboardAndOverflow(page) {
   await expect(view).toBeFocused()
   await expect(view).toBeInViewport()
   await view.press('Enter')
-  await page.getByRole('button', { name: 'View retained results', exact: true }).press('Enter')
   await expect(page.getByRole('dialog', { name: 'Plugin results', exact: true })).toContainText(
     'Retained plugin finding',
   )
@@ -232,7 +231,6 @@ test('mixed IDs open the right execution and interleaved cursor pages retain bot
   await expect(row(page, 'Hunt 3')).toHaveCount(1)
   await expect(page.getByRole('row').filter({ hasText: /(?:Plugin|Hunt) \d/ })).toHaveCount(12)
   await row(page, 'Plugin 7').getByRole('button').press('Enter')
-  await page.getByRole('button', { name: 'View retained results', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Plugin results', exact: true })).toContainText(
     'Retained plugin finding',
   )
@@ -302,7 +300,10 @@ test('Analyst keeps plugin history but cannot read hunts or use a legacy hunt ta
 }) => {
   const state = await setup(page, { role: 'Analyst' })
   await page.goto('/case/1?tab=plugin-runs')
-  await expect(runsTab(page)).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Plugins', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
   await expect(row(page, 'Plugin 7')).toBeVisible()
   await expect(row(page, 'Hunt 7')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Browse Hunts', exact: true })).toHaveCount(0)
@@ -316,7 +317,7 @@ test('Analyst keeps plugin history but cannot read hunts or use a legacy hunt ta
   expect(state.writes).toEqual([])
 })
 
-test('same-case tabs retain note drafts and selected results without execution submission', async ({
+test('same-case tabs retain note drafts and reopen results without execution submission', async ({
   page,
 }) => {
   const state = await setup(page)
@@ -326,14 +327,15 @@ test('same-case tabs retain note drafts and selected results without execution s
   await notes.fill('Unsent investigation draft')
   await runsTab(page).click()
   await row(page, 'Plugin 7').getByRole('button').click()
-  await expect(
-    page.getByRole('button', { name: 'View retained results', exact: true }),
-  ).toBeVisible()
+  const results = page.getByRole('dialog', { name: 'Plugin results', exact: true })
+  await expect(results).toContainText('Retained plugin finding')
+  await page.getByRole('button', { name: 'Close plugin results', exact: true }).click()
+  await expect(results).toBeHidden()
   await page.getByRole('button', { name: /Refresh history/i }).click()
   await page.getByRole('tab', { name: 'Notes', exact: true }).click()
   await expect(notes).toContainText('Unsent investigation draft')
   await runsTab(page).click()
-  await page.getByRole('button', { name: 'View retained results', exact: true }).click()
+  await row(page, 'Plugin 7').getByRole('button').click()
   await expect(page.getByRole('dialog', { name: 'Plugin results', exact: true })).toContainText(
     'Retained plugin finding',
   )
@@ -455,18 +457,15 @@ test('delayed retained plugin results cannot appear after switching cases', asyn
     await page.goto('/case/1?tab=runs')
     await row(page, 'Plugin 7').getByRole('button').click()
     await ready
+    // The results dialog is modal, so it must close before the case switcher is reachable.
+    await page.getByRole('button', { name: 'Close plugin results', exact: true }).click()
     await page.getByRole('combobox', { name: /^Active case:/ }).press('ArrowDown')
     await page.getByRole('option', { name: /^CASE-2\b/ }).click()
     await expect(row(page, 'Other case plugin')).toBeVisible()
     release()
     await done
-    await expect(
-      page.getByRole('region', { name: 'Selected plugin execution', exact: true }),
-    ).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Plugin results', exact: true })).toHaveCount(0)
     await expect(page.getByText('Previous case private results', { exact: true })).toHaveCount(0)
-    await expect(
-      page.getByRole('button', { name: 'View retained results', exact: true }),
-    ).toHaveCount(0)
     expect(state.writes).toEqual([])
   } finally {
     release()

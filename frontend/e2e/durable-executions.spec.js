@@ -33,7 +33,7 @@ for (const kind of ['plugin', 'hunt']) {
         await expect(page).toHaveURL(new RegExp(`/case/${other.id}$`))
         await page.reload()
         await expect(
-          page.getByRole('heading', { name: `Case: ${fixture.cases[1].case_number}`, exact: true }),
+          page.getByRole('heading', { name: fixture.cases[1].title, exact: true }),
         ).toBeVisible()
         await release(fixture.marker)
         await expect
@@ -158,7 +158,7 @@ for (const kind of ['plugin', 'hunt']) {
       await journey.configure()
       const repeated = await journey.submit()
       expect(repeated.id).not.toBe(accepted.id)
-      await journey.reopen(repeated, true)
+      await journey.reopen(repeated)
       await journey.terminal(repeated, 'completed')
       expect((await journey.history()).map((item) => item.id).sort()).toEqual(
         [accepted.id, repeated.id].sort(),

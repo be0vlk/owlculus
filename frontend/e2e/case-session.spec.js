@@ -279,10 +279,12 @@ test('account change excludes former Case data through late response Back and re
     await expect(page).toHaveURL(/\/cases$/)
     await expect(page.getByRole('cell', { name: other.case_number, exact: true })).toBeVisible()
     await expect(page.getByText(original.notes, { exact: true })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: original.task.title, exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: original.task.title, exact: true })).toHaveCount(
+      0,
+    )
   }
   await expect(page.getByText(original.notes, { exact: true })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: original.task.title, exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: original.task.title, exact: true })).toHaveCount(0)
   await page.reload()
   const accessible = await json(await request.get('/api/cases/', { headers: second.headers }))
   expect(accessible.map((record) => record.id).sort()).toEqual(

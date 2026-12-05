@@ -37,6 +37,13 @@ export function executionJourney(kind, page, request, fixture, mode = 'success',
   const route = `/case/${caseId}/${kind === 'plugin' ? 'plugins' : 'hunts'}`
   const huntName = `Browser ${mode} hunt`
   const read = async (url) => json(await request.get(url, { headers: fixture.headers }))
+  const viewPlugin = (accepted) =>
+    page.getByRole('button', {
+      name: `View Plugin Browser Execution execution #${accepted.id}`,
+      exact: true,
+    })
+  const statusText = (status) =>
+    status === 'partial' ? 'Partial Success' : status[0].toUpperCase() + status.slice(1)
   const acceptance = (response) =>
     response.request().method() === 'POST' &&
     new URL(response.url()).pathname.match(
@@ -83,10 +90,13 @@ export function executionJourney(kind, page, request, fixture, mode = 'success',
     await clickSubmit()
     const accepted = await response
     expect(accepted.status()).toBe(202)
+    if (kind === 'plugin') {
+      await page.getByRole('button', { name: 'Close plugin results', exact: true }).click()
+    }
     return json(accepted)
   }
 
-  async function reopen(accepted, fromActivity = false) {
+  async function reopen(accepted) {
     await page.goto(route)
     if (kind === 'plugin') {
       const detailResponse = page.waitForResponse(
@@ -94,15 +104,12 @@ export function executionJourney(kind, page, request, fixture, mode = 'success',
           new URL(response.url()).pathname === accepted.links.detail &&
           response.request().method() === 'GET',
       )
-      await page
-        .getByRole('list', { name: 'Plugin execution history' })
-        .getByText('BrowserExecutionPlugin', { exact: true })
-        .first()
-        .click()
+      await page.getByRole('tab', { name: 'History', exact: true }).click()
+      await viewPlugin(accepted).click()
       expect((await json(await detailResponse)).id).toBe(accepted.id)
     } else {
       const state = await read(accepted.links.detail)
-      if (fromActivity || ['pending', 'running'].includes(state.status)) {
+      if (['pending', 'running'].includes(state.status)) {
         await page.getByRole('tab', { name: /Active Executions/ }).click()
         await page
           .locator('.hunt-progress-card')
@@ -125,23 +132,16 @@ export function executionJourney(kind, page, request, fixture, mode = 'success',
       .poll(async () => (await read(accepted.links.detail)).status, { timeout: 45_000 })
       .toBe(status)
     if (kind === 'plugin') {
+      // Closing the results dialog reloads the history row for this execution.
+      await page.getByRole('button', { name: 'Close plugin results', exact: true }).click()
       await expect(
         page
-          .getByRole('region', { name: 'Selected plugin execution' })
-          .getByRole('status')
-          .filter({ hasText: 'BrowserExecutionPlugin' }),
-      ).toContainText(status)
-    } else {
-      await expect(
-        page
-          .getByText(
-            status === 'partial' ? 'Partial Success' : status[0].toUpperCase() + status.slice(1),
-            {
-              exact: true,
-            },
-          )
-          .first(),
+          .getByRole('row')
+          .filter({ has: viewPlugin(accepted) })
+          .getByText(statusText(status), { exact: true }),
       ).toBeVisible()
+    } else {
+      await expect(page.getByText(statusText(status), { exact: true }).first()).toBeVisible()
     }
   }
 
@@ -152,11 +152,10 @@ export function executionJourney(kind, page, request, fixture, mode = 'success',
         type: 'data',
         data: { finding: `Retained ${fixture.marker}`, case_id: caseId },
       })
-      await page.getByRole('button', { name: 'View retained results', exact: true }).click()
+      await viewPlugin(accepted).click()
       await expect(page.getByRole('dialog', { name: 'Plugin results' })).toContainText(
         `Retained ${fixture.marker}`,
       )
-      await page.getByRole('button', { name: 'Close plugin results', exact: true }).click()
     } else {
       const detail = await read(`${accepted.links.detail}?include_steps=true`)
       expect(JSON.stringify(detail.steps[0].output)).toContain(`Retained ${fixture.marker}`)
