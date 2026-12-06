@@ -6,9 +6,8 @@ Owlculus is under heavy active development. Security fixes go into the latest re
 
 | Version          | Supported |
 | ---------------- | --------- |
-| 2.1.x (latest)   | ✅        |
-| < 2.1            | ❌        |
-| `dev` branch     | ❌        |
+| 2.2.x (latest)   | ✅        |
+| < 2.2            | ❌        |
 
 To get fixes, run `git pull` in the repo root, then `make setup`.
 
@@ -52,7 +51,7 @@ Keep in mind I'm just one guy over here, so these timelines are goals rather tha
 **Out of scope**
 
 - Vulnerabilities in third-party tools that plugins wrap. Report those upstream.
-- Problems that only exist in deployments that ignore the docs, such as running the `dev` branch or dev compose file in production, or exposing the database publicly
+- Problems that only exist in deployments that ignore the docs, such as running the development compose file (`docker-compose.dev.yml`) in production, or exposing the database publicly
 - Missing best-practice headers or hardening that has no demonstrated impact
 - Denial of service through resource exhaustion on a self-hosted instance
 - Social engineering, and physical attacks on infrastructure

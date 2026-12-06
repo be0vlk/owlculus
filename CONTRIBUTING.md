@@ -28,7 +28,7 @@ cd backend && uv sync --locked
 cd frontend && npm ci
 ```
 
-Enable the pre-commit hook once per clone. It runs `make lint` and the frontend unit tests your change affects:
+Enable the pre-commit hook once per clone. It runs `make lint`, then the frontend unit tests affected by your changed files (`vitest run --changed`):
 
 ```bash
 git config core.hooksPath .githooks
@@ -38,10 +38,10 @@ Run `make help` to see the other commands.
 
 ## Checks
 
-CI runs these on every PR, and a PR can't merge until they pass. Run them locally first, from the repository root:
+CI runs these on every PR. The `main` ruleset requires the `checks` job to pass before a PR can merge. Run them locally first, from the repository root:
 
 ```bash
-make lint        # Ruff, ESLint, Stylelint
+make lint        # Ruff format and lint, ESLint, Stylelint
 make typecheck   # mypy
 make test        # backend tests and frontend unit tests
 ```
@@ -84,7 +84,7 @@ Run either script with `--help` for its options.
 ## Pull Request Process
 
 - Open PRs against `main`.
-- Fill in the PR template: a summary of the change, evidence that it works, and how risky it is to merge.
+- Fill in the PR template: Summary, Evidence, and Merge Danger (door and blast radius).
 - If your change affects what users see or do (setup, configuration, features), say so in the PR so the [wiki](https://github.com/be0vlk/owlculus/wiki) can be updated.
 
 ## Naming & Documentation
