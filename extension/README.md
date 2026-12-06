@@ -32,14 +32,28 @@ A browser extension that captures web pages as HTML or screenshots and saves the
 3. Choose a Case in **Select Case** and a folder in **Save to Folder**
 4. Optionally edit the **Evidence Title**
 5. Click **Save Page** to upload the page HTML, or **Screenshot** to upload an image of the visible tab
-6. The capture is saved as Evidence in the selected Case and folder
+6. The capture is saved as Evidence in the selected Case and folder. The popup closes after a successful upload.
+
+Owlculus only accepts uploads into a Case that has at least one folder. If the selected
+Case has none, the popup asks you to create a folder in Owlculus first and disables the
+capture buttons. Users with the Analyst role have read-only access, so the popup shows
+a read-only notice instead of the capture buttons.
+
+The Evidence title is the uploaded filename: the title you enter (or the page title)
+with accents removed and each run of characters other than ASCII letters and digits
+replaced by `_`, followed by a timestamp. This matches the ASCII filenames Owlculus
+stores, so letters from non-Latin scripts are dropped; a title with none left becomes
+`capture`.
 
 ## Security Features
 
 - Removes all JavaScript from captured pages
-- Clears sensitive form data and tokens
-- Stores credentials encrypted in extension storage
-- JWT tokens expire according to server configuration
+- Clears password fields and redacts CSRF-style tokens (form fields, `meta` tags and `data-csrf` attributes)
+- Stores the session token, not your password, in extension local storage. The values
+  are encrypted with a key kept in the same local storage, which only hides them from
+  casual inspection; anyone who can read the extension's storage can decrypt them.
+- Tokens expire according to server configuration. When the server rejects an expired
+  token, the extension signs you out and asks you to sign in again in Settings.
 
 ## Development
 
@@ -48,8 +62,14 @@ The extension uses Chrome Extension Manifest V3 and consists of:
 - **Popup**: Main user interface for capture functionality
 - **Options**: Settings page for API configuration and authentication
 - **Content Script**: Captures page HTML and removes scripts and sensitive data
-- **Service Worker**: Handles background operations
-- **Utils**: API client and storage utilities
+- **Utils**: API client, session and storage utilities
+
+It requests these permissions:
+
+- `activeTab`: read the active tab's URL and title and capture it after you click the extension icon
+- `scripting`: inject the content script into the active tab when it isn't loaded yet
+- `storage`: keep the selected site URL and session
+- Host permission for the Owlculus site URL you configure, requested when you save it
 
 ## API Integration
 
@@ -72,7 +92,7 @@ The extension integrates with Owlculus API endpoints:
 - If authentication fails, check that your API endpoint is correct
 - Ensure your Owlculus backend is running and accessible
 - Check browser console for detailed error messages
-- Make sure you have at least one case created in Owlculus
+- Make sure you have at least one case created in Owlculus, with at least one folder
 
 ### Instance-bound sessions
 

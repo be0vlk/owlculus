@@ -37,12 +37,13 @@ export async function readSession() {
     };
 }
 
+const isCurrent = (current, snapshot) =>
+    current.endpoint === snapshot.endpoint &&
+    current.revision === snapshot.revision;
+
 export async function assertCurrent(snapshot) {
     const current = await readSession();
-    if (
-        current.endpoint !== snapshot.endpoint ||
-        current.revision !== snapshot.revision
-    ) {
+    if (!isCurrent(current, snapshot)) {
         throw new Error("Instance or session changed. Please sign in again.");
     }
     return current;
@@ -108,13 +109,21 @@ export async function updateSession(snapshot, values) {
     });
 }
 
+async function clearSession() {
+    await storage.set({
+        [CONFIG_KEYS.SESSION]: null,
+        [CONFIG_KEYS.SESSION_REVISION]: crypto.randomUUID(),
+    });
+    await clearLegacy();
+}
+
 export async function endSession() {
+    return locked(clearSession);
+}
+
+export async function expireSession(snapshot) {
     return locked(async () => {
-        await storage.set({
-            [CONFIG_KEYS.SESSION]: null,
-            [CONFIG_KEYS.SESSION_REVISION]: crypto.randomUUID(),
-        });
-        await clearLegacy();
+        if (isCurrent(await readSession(), snapshot)) await clearSession();
     });
 }
 

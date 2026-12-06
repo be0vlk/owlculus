@@ -4,33 +4,34 @@ const ENCRYPTION_KEY_NAME = "_owlculus_encryption_key";
 const ENCRYPTED_PREFIX = "enc_";
 
 class EncryptedStorage {
-    constructor() {
-        this.encryptionKey = null;
+    #keyPromise = null;
+
+    ensureEncryptionKey() {
+        this.#keyPromise ??= navigator.locks
+            .request("owlculus-encryption-key", () => this.#loadOrCreateKey())
+            .catch((error) => {
+                this.#keyPromise = null;
+                throw error;
+            });
+        return this.#keyPromise;
     }
 
-    async ensureEncryptionKey() {
-        if (this.encryptionKey) {
-            return this.encryptionKey;
+    async #loadOrCreateKey() {
+        const result = await new Promise((resolve) =>
+            chrome.storage.local.get([ENCRYPTION_KEY_NAME], resolve),
+        );
+        if (result[ENCRYPTION_KEY_NAME]) {
+            return cryptoHelper.importKey(result[ENCRYPTION_KEY_NAME]);
         }
-
-        return new Promise((resolve) => {
-            chrome.storage.local.get([ENCRYPTION_KEY_NAME], async (result) => {
-                if (result[ENCRYPTION_KEY_NAME]) {
-                    this.encryptionKey = await cryptoHelper.importKey(
-                        result[ENCRYPTION_KEY_NAME],
-                    );
-                } else {
-                    this.encryptionKey = await cryptoHelper.generateKey();
-                    const exportedKey = await cryptoHelper.exportKey(
-                        this.encryptionKey,
-                    );
-                    chrome.storage.local.set({
-                        [ENCRYPTION_KEY_NAME]: exportedKey,
-                    });
-                }
-                resolve(this.encryptionKey);
-            });
-        });
+        const key = await cryptoHelper.generateKey();
+        const exportedKey = await cryptoHelper.exportKey(key);
+        await new Promise((resolve) =>
+            chrome.storage.local.set(
+                { [ENCRYPTION_KEY_NAME]: exportedKey },
+                resolve,
+            ),
+        );
+        return key;
     }
 
     async get(keys) {
@@ -111,19 +112,6 @@ class EncryptedStorage {
             ) {
                 callback();
             }
-        });
-    }
-
-    async clear() {
-        return new Promise((resolve) => {
-            chrome.storage.local.get(null, (allItems) => {
-                const keysToRemove = Object.keys(allItems).filter((key) =>
-                    key.startsWith(ENCRYPTED_PREFIX),
-                );
-                chrome.storage.local.remove(keysToRemove, () => {
-                    resolve();
-                });
-            });
         });
     }
 }
