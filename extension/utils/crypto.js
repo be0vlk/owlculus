@@ -70,30 +70,6 @@ export class CryptoHelper {
         const decoder = new TextDecoder();
         return decoder.decode(decrypted);
     }
-
-    async deriveKeyFromPassword(password, salt) {
-        const encoder = new TextEncoder();
-        const keyMaterial = await crypto.subtle.importKey(
-            'raw',
-            encoder.encode(password),
-            {name: 'PBKDF2'},
-            false,
-            ['deriveBits', 'deriveKey']
-        );
-
-        return await crypto.subtle.deriveKey(
-            {
-                name: 'PBKDF2',
-                salt: encoder.encode(salt),
-                iterations: 100000,
-                hash: 'SHA-256'
-            },
-            keyMaterial,
-            this.algorithm,
-            true,
-            this.keyUsages
-        );
-    }
 }
 
 export const cryptoHelper = new CryptoHelper();

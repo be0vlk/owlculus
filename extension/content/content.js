@@ -73,18 +73,16 @@ function removeScripts(element) {
 }
 
 function removeSensitiveData(element) {
-  const sensitiveInputs = element.querySelectorAll('input[type="password"]');
-  sensitiveInputs.forEach((input) => {
-    input.value = "";
+  element.querySelectorAll('input[type="password" i]').forEach((input) => {
     input.setAttribute("value", "");
   });
 
-  const csrfTokens = element.querySelectorAll(
-    '[name*="csrf"], [name*="token"], [data-csrf]',
+  const tokens = element.querySelectorAll(
+    '[name*="csrf" i], [name*="xsrf" i], [name*="token" i], [data-csrf]',
   );
-  csrfTokens.forEach((el) => {
-    if (el.value) el.value = "[REDACTED]";
-    if (el.hasAttribute("data-csrf"))
-      el.setAttribute("data-csrf", "[REDACTED]");
+  tokens.forEach((el) => {
+    ["value", "content", "data-csrf"].forEach((attribute) => {
+      if (el.hasAttribute(attribute)) el.setAttribute(attribute, "[REDACTED]");
+    });
   });
 }

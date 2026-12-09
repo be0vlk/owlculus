@@ -11,6 +11,8 @@ import {
 let settingsGeneration = 0;
 
 document.addEventListener("DOMContentLoaded", async () => {
+    document.getElementById("extension-version").textContent =
+        chrome.runtime.getManifest().version;
     await loadSettings();
     setupEventListeners();
 });

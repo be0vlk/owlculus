@@ -1,13 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Owlculus Evidence Collector",
-  "version": "1.0.0",
+  "version": "2.2.1",
   "description": "Capture and send web page content to Owlculus case management system",
   "permissions": [
     "storage",
     "activeTab",
-    "scripting",
-    "tabs"
+    "scripting"
   ],
   "optional_host_permissions": [
     "*://*/*"
@@ -22,9 +21,6 @@
       "48": "icons/owl-icon-48.png",
       "128": "icons/owl-icon-128.png"
     }
-  },
-  "background": {
-    "service_worker": "background/background.js"
   },
   "options_page": "options/options.html",
   "icons": {

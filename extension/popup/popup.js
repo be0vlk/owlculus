@@ -6,16 +6,28 @@ import {
     watchSession,
 } from "../utils/session.js";
 
+const SIGNED_OUT = "Signed out. Sign in again in Settings.";
+
 let api;
 let generation = 0;
-watchSession(() => {
-    generation++;
+watchSession(async () => {
+    const started = ++generation;
     showLoginSection();
-    updateStatus("Instance or session changed. Reopen the popup.");
+    const { session } = await readSession();
+    if (started !== generation) return;
+    updateStatus(
+        session?.token
+            ? "Instance or session changed. Reopen the popup."
+            : SIGNED_OUT,
+    );
 });
 
 let currentUser = null;
 let cases = [];
+let busy = false;
+let uploaded = false;
+let foldersReady = false;
+let readOnly = false;
 
 document.addEventListener("DOMContentLoaded", async () => {
     await initializePopup();
@@ -42,6 +54,7 @@ async function initializePopup() {
             await assertCurrent(snapshot);
 
             if (started !== generation) return;
+            setReadOnly(currentUser.role === "Analyst");
             showCaptureSection();
             updateStatus(`Connected to ${snapshot.endpoint}`);
             document.getElementById("username").textContent =
@@ -52,7 +65,9 @@ async function initializePopup() {
         } catch (error) {
             console.error("Auth check failed:", error);
             showLoginSection();
-            updateStatus("Authentication failed");
+            updateStatus(
+                error.status === 401 ? SIGNED_OUT : "Authentication failed",
+            );
         }
     } catch (error) {
         console.error("Initialization error:", error);
@@ -88,7 +103,8 @@ function setupEventListeners() {
                 });
                 await loadFolders(e.target.value);
             } else {
-                // Clear folders if no case selected
+                foldersReady = false;
+                updateCaptureButtons();
                 const folderSelect = document.getElementById("folder-select");
                 folderSelect.innerHTML =
                     '<option value="">Select a case first</option>';
@@ -99,6 +115,8 @@ function setupEventListeners() {
 function showLoginSection() {
     currentUser = null;
     cases = [];
+    foldersReady = false;
+    setReadOnly(false);
     document.getElementById("username").textContent = "";
     document.getElementById("case-select").innerHTML =
         '<option value="">Select a case...</option>';
@@ -157,13 +175,15 @@ async function loadCases() {
 
 async function loadFolders(caseId) {
     const started = generation;
+    foldersReady = false;
+    updateCaptureButtons();
     try {
         const folderSelect = document.getElementById("folder-select");
         folderSelect.innerHTML = '<option value="">Loading folders...</option>';
 
         const evidenceItems = await api.getFolderTree(caseId);
 
-        if (started !== generation) return;
+        if (started !== generation || !isSelectedCase(caseId)) return;
 
         // Filter to only get folders (not files)
         const folders = evidenceItems
@@ -172,7 +192,7 @@ async function loadFolders(caseId) {
 
         if (folders.length === 0) {
             folderSelect.innerHTML =
-                '<option value="">No folders available (will save to root)</option>';
+                '<option value="">No folders: create one in Owlculus first</option>';
             return;
         }
 
@@ -251,11 +271,18 @@ async function loadFolders(caseId) {
         }
 
         addFolderOptions(sortedItems);
+        foldersReady = true;
+        updateCaptureButtons();
     } catch (error) {
         console.error("Failed to load folders:", error);
+        if (started !== generation || !isSelectedCase(caseId)) return;
         document.getElementById("folder-select").innerHTML =
-            '<option value="">Failed to load folders (will save to root)</option>';
+            '<option value="">Failed to load folders</option>';
     }
+}
+
+function isSelectedCase(caseId) {
+    return document.getElementById("case-select").value === String(caseId);
 }
 
 async function setDefaultTitle() {
@@ -273,182 +300,149 @@ async function setDefaultTitle() {
 }
 
 async function captureCurrentPage() {
-    const captureBtn = document.getElementById("capture-btn");
-    const btnText = captureBtn.querySelector(".btn-text");
-    const spinner = captureBtn.querySelector(".spinner");
-    const resultDiv = document.getElementById("result");
+    await runCapture(
+        "capture-btn",
+        "Save Page",
+        "Evidence uploaded successfully!",
+        async (tab, caseId, folder, uploading) => {
+            const captureResult = await capturePageHTML(tab);
+            uploading();
+            const title =
+                document.getElementById("title-input").value ||
+                tab.title ||
+                "Captured Page";
+            return api.uploadEvidence(
+                caseId,
+                title,
+                captureResult.html,
+                tab.url,
+                folder,
+            );
+        },
+    );
+}
+
+async function captureScreenshot() {
+    await runCapture(
+        "screenshot-btn",
+        "Screenshot",
+        "Screenshot uploaded successfully!",
+        async (tab, caseId, folder, uploading) => {
+            const dataUrl = await chrome.tabs.captureVisibleTab(null, {
+                format: "png",
+            });
+            uploading();
+            const title =
+                document.getElementById("title-input").value ||
+                `Screenshot - ${tab.title || "Unknown Page"}`;
+            const blob = await (await fetch(dataUrl)).blob();
+            return api.uploadScreenshot(caseId, title, blob, tab.url, folder);
+        },
+    );
+}
+
+async function capturePageHTML(tab) {
+    let captureResult;
+    try {
+        captureResult = await chrome.tabs.sendMessage(tab.id, {
+            action: "captureHTML",
+        });
+    } catch (error) {
+        if (!error.message.includes("Could not establish connection")) {
+            throw error;
+        }
+        await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            files: ["content/content.js"],
+        });
+        captureResult = await chrome.tabs.sendMessage(tab.id, {
+            action: "captureHTML",
+        });
+    }
+    if (!captureResult.success) {
+        throw new Error(captureResult.error || "Failed to capture page");
+    }
+    return captureResult;
+}
+
+function selectedFolder() {
+    const value = document.getElementById("folder-select").value;
+    if (!value) return null;
+    try {
+        return JSON.parse(value);
+    } catch (error) {
+        console.error("Failed to parse folder info:", error);
+        return null;
+    }
+}
+
+function assertUploaded(response) {
+    if (response?.failed?.length) {
+        throw new Error(response.failed.map((item) => item.error).join("; "));
+    }
+    if (!response?.created?.length) {
+        throw new Error("Upload returned no results");
+    }
+}
+
+async function runCapture(buttonId, idleLabel, successMessage, upload) {
+    const button = document.getElementById(buttonId);
+    const btnText = button.querySelector(".btn-text");
+    const spinner = button.querySelector(".spinner");
 
     const caseId = parseInt(document.getElementById("case-select").value, 10);
     if (!caseId) {
         showResult("Please select a case", "error");
         return;
     }
+    const folder = selectedFolder();
 
-    captureBtn.disabled = true;
+    busy = true;
+    updateCaptureButtons();
     btnText.textContent = "Capturing...";
     spinner.classList.remove("hidden");
-    resultDiv.classList.add("hidden");
+    document.getElementById("result").classList.add("hidden");
 
     try {
         const [tab] = await chrome.tabs.query({
             active: true,
             currentWindow: true,
         });
-
-        let captureResult;
-        try {
-            captureResult = await chrome.tabs.sendMessage(tab.id, {
-                action: "captureHTML",
-            });
-        } catch (error) {
-            if (error.message.includes("Could not establish connection")) {
-                await chrome.scripting.executeScript({
-                    target: { tabId: tab.id },
-                    files: ["content/content.js"],
-                });
-
-                captureResult = await chrome.tabs.sendMessage(tab.id, {
-                    action: "captureHTML",
-                });
-            } else {
-                throw error;
-            }
-        }
-
-        if (!captureResult.success) {
-            throw new Error(captureResult.error || "Failed to capture page");
-        }
-
-        btnText.textContent = "Uploading...";
-
-        const title =
-            document.getElementById("title-input").value ||
-            tab.title ||
-            "Captured Page";
-
-        // Get selected folder information
-        const folderSelectValue =
-            document.getElementById("folder-select").value;
-        let folderPath = null;
-        let parentFolderId = null;
-
-        if (folderSelectValue) {
-            try {
-                const folderInfo = JSON.parse(folderSelectValue);
-                folderPath = folderInfo.folder_path;
-                parentFolderId = folderInfo.id;
-            } catch (e) {
-                console.error("Failed to parse folder info:", e);
-            }
-        }
-
-        const uploadResult = await api.uploadEvidence(
-            caseId,
-            title,
-            captureResult.html,
-            tab.url,
-            folderPath,
-            parentFolderId,
-        );
-
-        if (uploadResult && uploadResult.length > 0) {
-            showResult("Evidence uploaded successfully!", "success");
-
-            setTimeout(() => {
-                window.close();
-            }, 2000);
-        } else {
-            throw new Error("Upload returned no results");
-        }
+        const response = await upload(tab, caseId, folder, () => {
+            btnText.textContent = "Uploading...";
+        });
+        assertUploaded(response);
+        uploaded = true;
+        showResult(successMessage, "success");
+        setTimeout(() => {
+            window.close();
+        }, 2000);
     } catch (error) {
         console.error("Capture error:", error);
-        showResult(error.message || "Failed to capture page", "error");
+        showResult(error.message || "Failed to capture", "error");
     } finally {
-        captureBtn.disabled = false;
-        btnText.textContent = "Capture Page";
+        busy = false;
+        updateCaptureButtons();
+        btnText.textContent = idleLabel;
         spinner.classList.add("hidden");
     }
 }
 
-async function captureScreenshot() {
-    const screenshotBtn = document.getElementById("screenshot-btn");
-    const btnText = screenshotBtn.querySelector(".btn-text");
-    const spinner = screenshotBtn.querySelector(".spinner");
-    const resultDiv = document.getElementById("result");
+function setReadOnly(value) {
+    readOnly = value;
+    document
+        .getElementById("read-only-notice")
+        .classList.toggle("hidden", !readOnly);
+    document
+        .querySelector(".button-group")
+        .classList.toggle("hidden", readOnly);
+    updateCaptureButtons();
+}
 
-    const caseId = parseInt(document.getElementById("case-select").value, 10);
-    if (!caseId) {
-        showResult("Please select a case", "error");
-        return;
-    }
-
-    screenshotBtn.disabled = true;
-    btnText.textContent = "Capturing...";
-    spinner.classList.remove("hidden");
-    resultDiv.classList.add("hidden");
-
-    try {
-        const [tab] = await chrome.tabs.query({
-            active: true,
-            currentWindow: true,
-        });
-
-        const dataUrl = await chrome.tabs.captureVisibleTab(null, {
-            format: "png",
-            quality: 90,
-        });
-
-        btnText.textContent = "Uploading...";
-
-        const title =
-            document.getElementById("title-input").value ||
-            `Screenshot - ${tab.title || "Unknown Page"}`;
-
-        // Get selected folder information
-        const folderSelectValue =
-            document.getElementById("folder-select").value;
-        let folderPath = null;
-        let parentFolderId = null;
-
-        if (folderSelectValue) {
-            try {
-                const folderInfo = JSON.parse(folderSelectValue);
-                folderPath = folderInfo.folder_path;
-                parentFolderId = folderInfo.id;
-            } catch (e) {
-                console.error("Failed to parse folder info:", e);
-            }
-        }
-
-        const response = await fetch(dataUrl);
-        const blob = await response.blob();
-
-        const uploadResult = await api.uploadScreenshot(
-            caseId,
-            title,
-            blob,
-            tab.url,
-            folderPath,
-            parentFolderId,
-        );
-
-        if (uploadResult && uploadResult.length > 0) {
-            showResult("Screenshot uploaded successfully!", "success");
-
-            setTimeout(() => {
-                window.close();
-            }, 2000);
-        } else {
-            throw new Error("Upload returned no results");
-        }
-    } catch (error) {
-        console.error("Screenshot error:", error);
-        showResult(error.message || "Failed to capture screenshot", "error");
-    } finally {
-        screenshotBtn.disabled = false;
-        btnText.textContent = "Screenshot";
-        spinner.classList.add("hidden");
-    }
+function updateCaptureButtons() {
+    const disabled = busy || uploaded || readOnly || !foldersReady;
+    document.getElementById("capture-btn").disabled = disabled;
+    document.getElementById("screenshot-btn").disabled = disabled;
 }
 
 function showResult(message, type) {
