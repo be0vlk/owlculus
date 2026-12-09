@@ -394,7 +394,7 @@ def test_both_observers_receive_same_updates_and_active_retention_expires_only_a
     from app.executions.events import stream_key
 
     system = execution_system
-    system.env["EXECUTION_STREAM_TTL_SECONDS"] = "3"
+    system.env["EXECUTION_STREAM_TTL_SECONDS"] = "1"
     system.env["EXECUTION_STREAM_AUTH_SECONDS"] = "0.1"
     _, first = system.api()
     _, second = system.api()
@@ -411,7 +411,7 @@ def test_both_observers_receive_same_updates_and_active_retention_expires_only_a
         connect(stream(second, accepted)) as right,
     ):
         assert receive(left)["revision"] == receive(right)["revision"] == revision
-        time.sleep(4)  # Longer than the configured TTL; provider has no new events.
+        time.sleep(1.2)  # Longer than the configured TTL; provider has no new events.
         assert redis.exists(key)
         (system.root / "release").touch()
 
