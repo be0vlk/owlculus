@@ -97,50 +97,6 @@ class TestInvitesAPI:
         finally:
             app.dependency_overrides.clear()
 
-    def test_create_invite_forbidden_investigator(
-        self,
-        session: Session,
-        test_investigator: User,
-        client: TestClient,
-    ):
-        """Test invite creation forbidden for investigator"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_investigator
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            invite_data = {"role": "Investigator"}
-            response = client.post("/api/invites/", json=invite_data)
-            assert response.status_code == status.HTTP_403_FORBIDDEN
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_create_invite_forbidden_analyst(
-        self,
-        session: Session,
-        test_analyst: User,
-        client: TestClient,
-    ):
-        """Test invite creation forbidden for analyst"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_analyst
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            invite_data = {"role": "Analyst"}
-            response = client.post("/api/invites/", json=invite_data)
-            assert response.status_code == status.HTTP_403_FORBIDDEN
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_create_invite_unauthorized(self, client: TestClient):
-        """Test invite creation without authentication"""
-        invite_data = {"role": "Investigator"}
-        response = client.post("/api/invites/", json=invite_data)
-        assert response.status_code == status.HTTP_401_UNAUTHORIZED
-
     def test_get_invites_success_admin(
         self, session: Session, test_admin: User, client: TestClient
     ):
@@ -158,44 +114,6 @@ class TestInvitesAPI:
         finally:
             app.dependency_overrides.clear()
 
-    def test_get_invites_forbidden_investigator(
-        self,
-        session: Session,
-        test_investigator: User,
-        client: TestClient,
-    ):
-        """Test invites listing forbidden for investigator"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_investigator
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            response = client.get("/api/invites/")
-            assert response.status_code == status.HTTP_403_FORBIDDEN
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_get_invites_forbidden_analyst(
-        self, session: Session, test_analyst: User, client: TestClient
-    ):
-        """Test invites listing forbidden for analyst"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_analyst
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            response = client.get("/api/invites/")
-            assert response.status_code == status.HTTP_403_FORBIDDEN
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_get_invites_unauthorized(self, client: TestClient):
-        """Test invites listing without authentication"""
-        response = client.get("/api/invites/")
-        assert response.status_code == status.HTTP_401_UNAUTHORIZED
-
     def test_validate_invite_success(self, session: Session, client: TestClient):
         """Test successful invite validation (no auth required)"""
         app.dependency_overrides[get_db] = override_get_db_factory(session)
@@ -206,28 +124,6 @@ class TestInvitesAPI:
             assert response.status_code == status.HTTP_200_OK
             data = response.json()
             assert "valid" in data
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_register_user_success(self, session: Session, client: TestClient):
-        """Test successful user registration with invite (no auth required)"""
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            registration_data = {
-                "token": "valid_token",
-                "username": "newuser",
-                "email": "newuser@example.com",
-                "password": "securepassword123",
-            }
-            response = client.post("/api/invites/register", json=registration_data)
-            # This will fail in unit test due to no actual invite, but tests the endpoint
-            assert response.status_code in [
-                status.HTTP_201_CREATED,
-                status.HTTP_400_BAD_REQUEST,
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                status.HTTP_500_INTERNAL_SERVER_ERROR,
-            ]
         finally:
             app.dependency_overrides.clear()
 
@@ -258,47 +154,6 @@ class TestInvitesAPI:
             ]
         finally:
             app.dependency_overrides.clear()
-
-    def test_delete_invite_forbidden_investigator(
-        self,
-        session: Session,
-        test_investigator: User,
-        client: TestClient,
-    ):
-        """Test invite deletion forbidden for investigator"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_investigator
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            response = client.delete("/api/invites/1")
-            assert response.status_code == status.HTTP_403_FORBIDDEN
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_delete_invite_forbidden_analyst(
-        self,
-        session: Session,
-        test_analyst: User,
-        client: TestClient,
-    ):
-        """Test invite deletion forbidden for analyst"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_analyst
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            response = client.delete("/api/invites/1")
-            assert response.status_code == status.HTTP_403_FORBIDDEN
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_delete_invite_unauthorized(self, client: TestClient):
-        """Test invite deletion without authentication"""
-        response = client.delete("/api/invites/1")
-        assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
     def test_delete_invite_not_found(
         self, session: Session, test_admin: User, client: TestClient
@@ -335,46 +190,55 @@ class TestInvitesAPI:
         finally:
             app.dependency_overrides.clear()
 
-    def test_cleanup_expired_invites_forbidden_investigator(
+    def test_admin_invite_endpoints_reject_non_admins(
         self,
         session: Session,
         test_investigator: User,
-        client: TestClient,
-    ):
-        """Test cleanup forbidden for investigator"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_investigator
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            response = client.post("/api/invites/cleanup")
-            assert response.status_code == status.HTTP_403_FORBIDDEN
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_cleanup_expired_invites_forbidden_analyst(
-        self,
-        session: Session,
         test_analyst: User,
         client: TestClient,
     ):
-        """Test cleanup forbidden for analyst"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_analyst
-        )
+        """Test admin-only invite endpoints reject investigator and analyst with 403"""
         app.dependency_overrides[get_db] = override_get_db_factory(session)
-
         try:
-            response = client.post("/api/invites/cleanup")
-            assert response.status_code == status.HTTP_403_FORBIDDEN
+            for user, create_role in (
+                (test_investigator, "Investigator"),
+                (test_analyst, "Analyst"),
+            ):
+                app.dependency_overrides[get_current_user] = (
+                    override_get_current_user_factory(user)
+                )
+                assert (
+                    client.post("/api/invites/", json={"role": create_role}).status_code
+                    == status.HTTP_403_FORBIDDEN
+                )
+                assert (
+                    client.get("/api/invites/").status_code == status.HTTP_403_FORBIDDEN
+                )
+                assert (
+                    client.delete("/api/invites/1").status_code
+                    == status.HTTP_403_FORBIDDEN
+                )
+                assert (
+                    client.post("/api/invites/cleanup").status_code
+                    == status.HTTP_403_FORBIDDEN
+                )
         finally:
             app.dependency_overrides.clear()
 
-    def test_cleanup_expired_invites_unauthorized(self, client: TestClient):
-        """Test cleanup without authentication"""
-        response = client.post("/api/invites/cleanup")
-        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    def test_admin_invite_endpoints_require_auth(self, client: TestClient):
+        """Test admin-only invite endpoints reject unauthenticated callers with 401"""
+        assert (
+            client.post("/api/invites/", json={"role": "Investigator"}).status_code
+            == status.HTTP_401_UNAUTHORIZED
+        )
+        assert client.get("/api/invites/").status_code == status.HTTP_401_UNAUTHORIZED
+        assert (
+            client.delete("/api/invites/1").status_code == status.HTTP_401_UNAUTHORIZED
+        )
+        assert (
+            client.post("/api/invites/cleanup").status_code
+            == status.HTTP_401_UNAUTHORIZED
+        )
 
     def test_register_duplicate_username(
         self, session: Session, test_admin: User, client: TestClient

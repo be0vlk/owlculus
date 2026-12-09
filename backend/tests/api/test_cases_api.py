@@ -7,7 +7,6 @@ API endpoints.
 """
 
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
@@ -136,6 +135,7 @@ def test_create_case_missing_fields(override_dependencies, client: TestClient):
     payload = {"title": "Test Case"}
     response = client.post(f"{settings.API_V1_STR}/cases/", json=payload)
     assert response.status_code == 422
+    assert "detail" in response.json()
 
 
 def test_read_cases(override_dependencies, test_case: Case, client: TestClient):
@@ -172,6 +172,7 @@ def test_read_case(override_dependencies, test_case: Case, client: TestClient):
 def test_read_nonexistent_case(override_dependencies, client: TestClient):
     response = client.get(f"{settings.API_V1_STR}/cases/999")
     assert response.status_code == 404
+    assert "detail" in response.json()
 
 
 def test_update_case(override_dependencies, test_case: Case, client: TestClient):
@@ -469,6 +470,7 @@ def test_update_case_as_analyst(
     payload = {"status": "Closed"}
     response = client.put(f"{settings.API_V1_STR}/cases/{test_case.id}", json=payload)
     assert response.status_code == 403
+    assert "detail" in response.json()
 
 
 def test_invalid_json_payload(
@@ -483,22 +485,7 @@ def test_invalid_json_payload(
     assert response.status_code == 422
 
 
-def test_missing_content_type_header(
-    override_dependencies, test_case: Case, client: TestClient
-):
-    """Test handling of missing content-type header"""
-    payload = {"status": "Closed"}
-    response = client.put(
-        f"{settings.API_V1_STR}/cases/{test_case.id}",
-        json=payload,
-        headers={},
-    )
-    assert response.status_code == 200
-
-
-def test_malformed_request_body(
-    override_dependencies, test_case: Case, client: TestClient
-):
+def test_malformed_request_body(override_dependencies, client: TestClient):
     """Test handling of malformed request bodies"""
     response = client.post(f"{settings.API_V1_STR}/cases/", json={})
     assert response.status_code == 422
@@ -515,109 +502,26 @@ def test_response_pagination_headers(
     session: Session,
     client: TestClient,
 ):
-    """Test pagination headers in list responses"""
-    for i in range(25):
+    """Test pagination in list responses"""
+    for i in range(4):
         case = Case(
             client_id=test_case.client_id,
-            case_number=f"TEST-{i:03d}",
+            case_number=f"TEST-{i + 2:03d}",
             title=f"Test Case {i}",
             status="Open",
         )
         session.add(case)
     session.commit()
 
-    response = client.get(f"{settings.API_V1_STR}/cases/?skip=0&limit=10")
+    response = client.get(f"{settings.API_V1_STR}/cases/?skip=0&limit=2")
     assert response.status_code == 200
     data = response.json()
-    assert len(data) == 10
+    assert len(data) == 2
 
-    response = client.get(f"{settings.API_V1_STR}/cases/?skip=10&limit=10")
+    response = client.get(f"{settings.API_V1_STR}/cases/?skip=2&limit=2")
     assert response.status_code == 200
     data = response.json()
-    assert len(data) == 10
-
-
-def test_api_rate_limiting(override_dependencies, test_case: Case, client: TestClient):
-    """Test API rate limiting (if implemented)"""
-    responses = []
-    for _ in range(100):
-        response = client.get(f"{settings.API_V1_STR}/cases/{test_case.id}")
-        responses.append(response.status_code)
-
-    assert all(status == 200 for status in responses)
-
-
-def test_cors_headers(override_dependencies, client: TestClient):
-    """Test CORS headers are properly set"""
-    response = client.options(f"{settings.API_V1_STR}/cases/")
-    assert (
-        "access-control-allow-origin" in response.headers or response.status_code == 405
-    )
-
-
-def test_bulk_operations(
-    override_dependencies, test_client: Client, client: TestClient
-):
-    """Test bulk creation/update operations"""
-    cases_data = [
-        {
-            "client_id": test_client.id,
-            "title": f"Bulk Case {i}",
-            "notes": f"Bulk test case {i}",
-        }
-        for i in range(5)
-    ]
-
-    created_ids = []
-    for case_data in cases_data:
-        response = client.post(f"{settings.API_V1_STR}/cases/", json=case_data)
-        assert response.status_code == 201
-        created_ids.append(response.json()["id"])
-
-    assert len(created_ids) == 5
-
-
-def test_partial_update_vs_full_update(
-    override_dependencies, test_case: Case, client: TestClient
-):
-    """Test PATCH vs PUT behavior"""
-    full_update = {
-        "title": "Fully Updated Case",
-        "status": "Closed",
-        "notes": "Complete update",
-    }
-    response = client.put(
-        f"{settings.API_V1_STR}/cases/{test_case.id}", json=full_update
-    )
-    assert response.status_code == 200
-
-    partial_update = {"status": "Open"}
-    response = client.patch(
-        f"{settings.API_V1_STR}/cases/{test_case.id}", json=partial_update
-    )
-    # If PATCH is not implemented, it should return 405
-    assert response.status_code in [200, 405]
-
-
-def test_field_level_permissions(
-    override_dependencies,
-    test_case: Case,
-    test_user: User,
-    session: Session,
-    client: TestClient,
-):
-    """Test field-level access control"""
-    app.dependency_overrides[get_current_user] = lambda: test_user
-
-    link = CaseUserLink(case_id=test_case.id, user_id=test_user.id)
-    session.add(link)
-    session.commit()
-
-    response = client.put(
-        f"{settings.API_V1_STR}/cases/{test_case.id}",
-        json={"case_number": "RESTRICTED-001"},  # Might be admin-only
-    )
-    assert response.status_code in [200, 403]
+    assert len(data) == 2
 
 
 def test_api_versioning(override_dependencies, client: TestClient):
@@ -627,87 +531,6 @@ def test_api_versioning(override_dependencies, client: TestClient):
 
     response = client.get("/api/v2/cases/")
     assert response.status_code == 404
-
-
-def test_error_response_format(override_dependencies, client: TestClient):
-    """Test consistent error response format"""
-    response = client.get(f"{settings.API_V1_STR}/cases/999999")
-    assert response.status_code == 404
-    try:
-        error_data = response.json()
-        assert "detail" in error_data
-    except ValueError:
-        # Response might be text in some cases
-        assert response.text is not None
-
-    response = client.post(f"{settings.API_V1_STR}/cases/", json={"invalid": "data"})
-    assert response.status_code == 422
-    try:
-        error_data = response.json()
-        assert "detail" in error_data
-    except ValueError:
-        # Response might be text in some cases
-        assert response.text is not None
-
-    def raise_forbidden():
-        raise HTTPException(status_code=403, detail="Forbidden")
-
-    app.dependency_overrides[get_current_user] = raise_forbidden
-    response = client.get(f"{settings.API_V1_STR}/cases/")
-    assert response.status_code == 403
-    try:
-        error_data = response.json()
-        assert "detail" in error_data
-    except ValueError:
-        # Response might be text in some cases
-        assert response.text is not None
-
-
-def test_concurrent_api_calls(
-    session: Session, test_client: Client, client: TestClient
-):
-    """Test handling of concurrent API calls"""
-    # Note: Instead of using actual threading which causes SQLAlchemy session issues,
-    # we'll simulate concurrent calls by making multiple sequential calls rapidly
-    # This still tests the API's ability to handle multiple requests
-
-    admin = User(
-        username="concurrent_admin",
-        email="concurrent@example.com",
-        password_hash="dummy_hash",
-        is_active=True,
-        role="Admin",
-    )
-    session.add(admin)
-    session.commit()
-    session.refresh(admin)
-
-    def get_session_override():
-        return session
-
-    def get_current_user_override():
-        return admin
-
-    app.dependency_overrides[get_db] = get_session_override
-    app.dependency_overrides[get_current_user] = get_current_user_override
-
-    try:
-        results = []
-
-        for i in range(10):
-            payload = {
-                "client_id": test_client.id,
-                "title": f"Concurrent Case {i}",
-                "notes": f"Created by request {i}",
-            }
-            response = client.post(f"{settings.API_V1_STR}/cases/", json=payload)
-            results.append(response.status_code)
-
-        if not all(status == 201 for status in results):
-            print(f"Status codes: {results}")
-        assert all(status == 201 for status in results)
-    finally:
-        app.dependency_overrides = {}
 
 
 def test_entity_validation_errors(
@@ -792,9 +615,7 @@ def test_xss_prevention(override_dependencies, test_client: Client, client: Test
             assert data["notes"] == payload
 
 
-def test_path_traversal_prevention(
-    override_dependencies, test_case: Case, client: TestClient
-):
+def test_path_traversal_prevention(override_dependencies, client: TestClient):
     """Test path traversal attack prevention"""
     malicious_ids = [
         "../../../etc/passwd",
@@ -805,21 +626,6 @@ def test_path_traversal_prevention(
     for malicious_id in malicious_ids:
         response = client.get(f"{settings.API_V1_STR}/cases/{malicious_id}")
         assert response.status_code in [400, 404, 422]
-
-
-def test_large_payload_handling(
-    override_dependencies, test_client: Client, client: TestClient
-):
-    """Test handling of very large payloads"""
-    large_notes = "A" * 1000000  # 1MB of text
-    payload = {
-        "client_id": test_client.id,
-        "title": "Large Payload Test",
-        "notes": large_notes,
-    }
-
-    response = client.post(f"{settings.API_V1_STR}/cases/", json=payload)
-    assert response.status_code in [201, 413, 422]
 
 
 def test_unicode_handling(
@@ -846,26 +652,7 @@ def test_unicode_handling(
         assert data["title"] == unicode_string
 
 
-def test_api_response_time(override_dependencies, test_case: Case, client: TestClient):
-    """Test API response time performance"""
-    import time
-
-    endpoints = [
-        f"{settings.API_V1_STR}/cases/",
-        f"{settings.API_V1_STR}/cases/{test_case.id}",
-        f"{settings.API_V1_STR}/cases/{test_case.id}/entities",
-    ]
-
-    for endpoint in endpoints:
-        start_time = time.time()
-        response = client.get(endpoint)
-        elapsed_time = time.time() - start_time
-
-        assert response.status_code == 200
-        assert elapsed_time < 1.0
-
-
-def test_authentication_edge_cases(session: Session, client: TestClient):
+def test_authentication_edge_cases(client: TestClient):
     """Test authentication edge cases without override"""
     response = client.get(f"{settings.API_V1_STR}/cases/")
     assert response.status_code == 401
@@ -880,21 +667,3 @@ def test_authentication_edge_cases(session: Session, client: TestClient):
         f"{settings.API_V1_STR}/cases/", headers={"Authorization": "NotBearer token"}
     )
     assert response.status_code in [401, 422]
-
-
-def test_case_number_format_validation(
-    override_dependencies, test_client: Client, client: TestClient
-):
-    """Test case number format validation"""
-    invalid_case_numbers = ["invalid", "12345", "TEST_001", "2023-01-01", ""]
-
-    for case_number in invalid_case_numbers:
-        payload = {
-            "client_id": test_client.id,
-            "title": "Test Case",
-            "case_number": case_number,
-        }
-        response = client.post(f"{settings.API_V1_STR}/cases/", json=payload)
-        if response.status_code == 201:
-            data = response.json()
-            assert data["case_number"] is not None

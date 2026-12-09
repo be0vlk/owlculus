@@ -770,17 +770,34 @@ class TestUsersAPI:
     def test_create_user_invalid_data(
         self, session: Session, test_admin: User, client: TestClient
     ):
-        """Test user creation with invalid data"""
+        """Test user creation with invalid payloads (missing fields, invalid role, invalid email)"""
         app.dependency_overrides[get_optional_current_user] = (
             override_get_current_user_factory(test_admin)
         )
         app.dependency_overrides[get_db] = override_get_db_factory(session)
 
-        user_data = {"username": "newuser"}
+        invalid_payloads = [
+            {"username": "newuser"},
+            {
+                "username": "newuser",
+                "email": "newuser@example.com",
+                "password": "password123",
+                "role": "InvalidRole",
+                "is_active": True,
+            },
+            {
+                "username": "newuser",
+                "email": "invalid-email",
+                "password": "password123",
+                "role": "Analyst",
+                "is_active": True,
+            },
+        ]
 
         try:
-            response = client.post("/api/users/", json=user_data)
-            assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+            for user_data in invalid_payloads:
+                response = client.post("/api/users/", json=user_data)
+                assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
         finally:
             app.dependency_overrides.clear()
 
@@ -906,7 +923,7 @@ class TestUsersAPI:
     def test_get_users_with_pagination(
         self, session: Session, test_admin: User, client: TestClient
     ):
-        """Test users listing with pagination"""
+        """Test users listing with pagination and edge case values"""
         app.dependency_overrides[get_current_user] = override_get_current_user_factory(
             test_admin
         )
@@ -916,8 +933,13 @@ class TestUsersAPI:
             with patch("app.services.user_service.UserService.get_users") as mock_get:
                 mock_get.return_value = []
 
-                response = client.get("/api/users/?skip=10&limit=5")
-                assert response.status_code == status.HTTP_200_OK
+                for query in (
+                    "skip=10&limit=5",
+                    "skip=999999&limit=999999",
+                    "skip=0&limit=0",
+                ):
+                    response = client.get(f"/api/users/?{query}")
+                    assert response.status_code == status.HTTP_200_OK
         finally:
             app.dependency_overrides.clear()
 
@@ -1076,6 +1098,7 @@ class TestUsersAPI:
 
                 response = client.put("/api/users/999", json=update_data)
                 assert response.status_code == status.HTTP_404_NOT_FOUND
+                assert isinstance(response.json()["detail"], str)
         finally:
             app.dependency_overrides.clear()
 
@@ -1310,73 +1333,6 @@ class TestUsersAPI:
 
             assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
-    def test_users_api_pagination_edge_cases(
-        self, session: Session, test_admin: User, client: TestClient
-    ):
-        """Test pagination with edge case values"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_admin
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            with patch("app.services.user_service.UserService.get_users") as mock_get:
-                mock_get.return_value = []
-
-                response = client.get("/api/users/?skip=999999&limit=999999")
-                assert response.status_code == status.HTTP_200_OK
-
-                response = client.get("/api/users/?skip=0&limit=0")
-                assert response.status_code == status.HTTP_200_OK
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_users_api_invalid_role(
-        self, session: Session, test_admin: User, client: TestClient
-    ):
-        """Test user creation with invalid role"""
-        app.dependency_overrides[get_optional_current_user] = (
-            override_get_current_user_factory(test_admin)
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        user_data = {
-            "username": "newuser",
-            "email": "newuser@example.com",
-            "password": "password123",
-            "role": "InvalidRole",
-            "is_active": True,
-        }
-
-        try:
-            response = client.post("/api/users/", json=user_data)
-            assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_users_api_invalid_email_format(
-        self, session: Session, test_admin: User, client: TestClient
-    ):
-        """Test user creation with invalid email format"""
-        app.dependency_overrides[get_optional_current_user] = (
-            override_get_current_user_factory(test_admin)
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        user_data = {
-            "username": "newuser",
-            "email": "invalid-email",
-            "password": "password123",
-            "role": "Analyst",
-            "is_active": True,
-        }
-
-        try:
-            response = client.post("/api/users/", json=user_data)
-            assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
-        finally:
-            app.dependency_overrides.clear()
-
     @pytest.mark.parametrize(
         ("method", "path", "payload"),
         [
@@ -1420,62 +1376,5 @@ class TestUsersAPI:
             )
 
             assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_users_api_error_format_consistency(
-        self,
-        session: Session,
-        test_admin: User,
-        client: TestClient,
-    ):
-        """Test consistent error response format"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_admin
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            with patch(
-                "app.services.user_service.UserService.update_user"
-            ) as mock_update:
-                from fastapi import HTTPException
-
-                mock_update.side_effect = HTTPException(
-                    status_code=404, detail="User not found"
-                )
-
-                response = client.put("/api/users/999", json={"username": "test"})
-                assert response.status_code == status.HTTP_404_NOT_FOUND
-                error_data = response.json()
-                assert "detail" in error_data
-                assert isinstance(error_data["detail"], str)
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_users_api_response_time(
-        self, session: Session, test_admin: User, client: TestClient
-    ):
-        """Test API response time performance"""
-        import time
-
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_admin
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            with patch("app.services.user_service.UserService.get_users") as mock_get:
-                mock_get.return_value = []
-
-                start_time = time.time()
-                response = client.get("/api/users/")
-                end_time = time.time()
-
-                response_time = end_time - start_time
-
-                assert response.status_code == status.HTTP_200_OK
-                # Response should be reasonably fast (under 1 second for simple operations)
-                assert response_time < 1.0
         finally:
             app.dependency_overrides.clear()

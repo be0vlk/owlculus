@@ -1,5 +1,7 @@
 """Case relationship regressions through real login and fresh HTTP sessions."""
 
+from functools import lru_cache
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -16,10 +18,15 @@ from app.database.models import Case, CaseUserLink, User
 from tests.login_admission import admitted_login
 
 
+@lru_cache(maxsize=4)
+def _cached_password_hash(password: str) -> str:
+    return get_password_hash(password)
+
+
 @pytest.fixture
 def relationship_api(engine, tmp_path, monkeypatch):
     monkeypatch.setattr(file_storage, "UPLOAD_DIR", tmp_path / "uploads")
-    password_hash = get_password_hash("relationship-pass")
+    password_hash = _cached_password_hash("relationship-pass")
     with Session(engine) as db:
         people = {}
         for name, role in [
@@ -69,17 +76,21 @@ def relationship_api(engine, tmp_path, monkeypatch):
         api.include_router(module.router, prefix=f"/api/{prefix}")
     api.dependency_overrides[get_db] = request_db
     with TestClient(api) as client:
-        headers = {}
-        for name in people:
-            response = client.post(
-                "/api/auth/login",
-                data={"username": name, "password": "relationship-pass"},
-            )
-            assert response.status_code == 200
-            headers[name] = {
-                "Authorization": f"Bearer {response.json()['access_token']}"
-            }
-        yield client, headers, people, case_ids, tmp_path / "uploads"
+
+        class _LazyHeaders(dict):
+            def __missing__(self, name: str) -> dict[str, str]:
+                if name not in people:
+                    raise KeyError(name)
+                response = client.post(
+                    "/api/auth/login",
+                    data={"username": name, "password": "relationship-pass"},
+                )
+                assert response.status_code == 200
+                header = {"Authorization": f"Bearer {response.json()['access_token']}"}
+                self[name] = header
+                return header
+
+        yield client, _LazyHeaders(), people, case_ids, tmp_path / "uploads"
 
 
 def test_task_create_rejects_outsider_without_profile_disclosure(relationship_api):
