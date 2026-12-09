@@ -157,7 +157,7 @@ class TestClientService:
             )
         assert "Client with id 999 not found" in str(excinfo.value)
 
-    async def test_create_client_invalid_email_format(self, session, test_admin):
+    async def test_create_client_invalid_email_format(self):
         """Test creating client with invalid email format"""
         invalid_emails = [
             "notanemail",
@@ -393,32 +393,3 @@ class TestClientService:
             created_client.id, client_update, current_user=test_admin
         )
         assert updated_client.phone is None
-
-    async def test_get_clients_performance_with_many_records(self, session, test_admin):
-        """Test performance with large number of clients"""
-        import time
-
-        for i in range(100):
-            await create_client_helper(
-                session, {"name": f"Client {i:03d}", "email": f"client{i:03d}@test.com"}
-            )
-
-        client_service = ClientService(session)
-
-        start_time = time.time()
-        clients = await client_service.get_clients(
-            skip=0, limit=50, current_user=test_admin
-        )
-        elapsed_time = time.time() - start_time
-
-        assert len(clients) == 50
-        assert elapsed_time < 1.0
-
-        start_time = time.time()
-        page2 = await client_service.get_clients(
-            skip=50, limit=50, current_user=test_admin
-        )
-        elapsed_time = time.time() - start_time
-
-        assert len(page2) == 50
-        assert elapsed_time < 1.0

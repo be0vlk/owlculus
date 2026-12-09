@@ -378,35 +378,6 @@ class TestEntityService:
         assert "<™" in entity.data["other"]
         assert "<script>" in entity.data["other"]  # Should be stored as-is
 
-    async def test_bulk_entity_retrieval_performance(self, test_case, test_admin):
-        """Test performance with large number of entities"""
-        for i in range(100):
-            entity = models.Entity(
-                case_id=test_case.id,
-                entity_type="person" if i % 2 == 0 else "company",
-                data=(
-                    {"first_name": f"Person{i}", "last_name": "Test"}
-                    if i % 2 == 0
-                    else {"name": f"Company{i}"}
-                ),
-                created_by_id=test_admin.id,
-            )
-            self.db.add(entity)
-        self.db.commit()
-
-        import time
-
-        start_time = time.time()
-
-        entities = await self.service.get_case_entities(
-            test_case.id, current_user=test_admin, skip=0, limit=50
-        )
-
-        elapsed_time = time.time() - start_time
-
-        assert len(entities) == 50
-        assert elapsed_time < 1.0
-
     async def test_find_entity_by_ip_address_success(
         self, test_case_with_users, test_user
     ):

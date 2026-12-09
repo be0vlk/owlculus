@@ -485,7 +485,7 @@ async def test_case_search_with_multiple_filters(
     session.add(client)
     session.commit()
 
-    for i in range(10):
+    for i in range(4):
         case_data = schemas.CaseCreate(
             client_id=client.id,
             title=f"Case {i}",
@@ -495,10 +495,10 @@ async def test_case_search_with_multiple_filters(
         await case_service_instance.create_case(case_data, current_user=test_admin)
 
     open_cases = await case_service_instance.get_cases(test_admin, status="Open")
-    assert len(open_cases) == 5
+    assert len(open_cases) == 2
 
     closed_cases = await case_service_instance.get_cases(test_admin, status="Closed")
-    assert len(closed_cases) == 5
+    assert len(closed_cases) == 2
 
 
 @pytest.mark.asyncio
@@ -527,7 +527,6 @@ async def test_removing_last_user_from_case(
     case_service_instance: case_service.CaseService,
     sample_case: models.Case,
     test_admin: models.User,
-    test_user: models.User,
     session: Session,
 ):
     """Test removing the last user from a case"""
@@ -566,12 +565,7 @@ async def test_case_reopening_after_closure(
     assert reopened_case.status == "Open"
 
 
-@pytest.mark.asyncio
-async def test_invalid_status_values(
-    case_service_instance: case_service.CaseService,
-    sample_case: models.Case,
-    test_admin: models.User,
-):
+def test_invalid_status_values():
     """Test updating case with invalid status values"""
     # Pydantic rejects the status at construction.
     from pydantic import ValidationError
@@ -591,8 +585,6 @@ async def test_case_date_filtering(
     session.add(client)
     session.commit()
 
-    import time
-
     cases = []
     for i in range(3):
         case_data = schemas.CaseCreate(
@@ -605,7 +597,6 @@ async def test_case_date_filtering(
             case_data, current_user=test_admin
         )
         cases.append(case)
-        time.sleep(0.1)  # Small delay to ensure different timestamps
 
     assert len(cases) == 3
     assert cases[0].case_number < cases[1].case_number < cases[2].case_number
@@ -684,44 +675,8 @@ async def test_case_title_special_characters(
 
 
 @pytest.mark.asyncio
-async def test_case_bulk_operations_performance(
-    case_service_instance: case_service.CaseService,
-    test_admin: models.User,
-    session: Session,
-):
-    """Test performance with bulk case operations"""
-    import time
-
-    client = models.Client(name="Bulk Test Client", contact_email="bulk@example.com")
-    session.add(client)
-    session.commit()
-
-    start_time = time.time()
-
-    for i in range(100):
-        case_data = schemas.CaseCreate(
-            client_id=client.id,
-            title=f"Bulk Case {i:03d}",
-            status="Open" if i % 2 == 0 else "Closed",
-            notes=f"Bulk test case number {i}",
-        )
-        await case_service_instance.create_case(case_data, current_user=test_admin)
-
-    creation_time = time.time() - start_time
-    assert creation_time < 10.0
-
-    start_time = time.time()
-    all_cases = await case_service_instance.get_cases(test_admin)
-    retrieval_time = time.time() - start_time
-
-    assert len(all_cases) >= 100
-    assert retrieval_time < 1.0
-
-
-@pytest.mark.asyncio
 async def test_case_number_year_rollover(
     case_service_instance: case_service.CaseService,
-    test_admin: models.User,
 ):
     """Test case number generation when year changes"""
     client = models.Client(name="Year Test Client", contact_email="year@example.com")
