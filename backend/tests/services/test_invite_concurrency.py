@@ -24,6 +24,8 @@ from app.database import models
 from app.services import invite_service
 from app.services.invite_service import InviteService
 
+pytestmark = pytest.mark.timeout(120)
+
 
 @pytest.fixture(scope="module")
 def postgres_engine():

@@ -12,12 +12,14 @@ from sqlmodel import Session, select
 from app.core.security import (
     decrypt_api_key,
     encrypt_api_key,
-    get_password_hash,
     verify_password,
 )
 from app.database.init_db import initialize_database
 from app.database.models import Case, Client, SystemConfiguration, User
 from app.database.runtime_role import provision_runtime_role
+from tests.passwords import cached_password_hash
+
+pytestmark = pytest.mark.timeout(120)
 
 
 @pytest.fixture(scope="module")
@@ -98,7 +100,7 @@ def test_fresh_and_existing_database_runtime_access(
                 User(
                     username="existing",
                     email="existing@example.com",
-                    password_hash=get_password_hash("existing-password"),
+                    password_hash=cached_password_hash("existing-password"),
                 )
             )
             session.add(

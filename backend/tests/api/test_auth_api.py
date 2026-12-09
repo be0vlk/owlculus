@@ -2,7 +2,6 @@
 
 import asyncio
 import threading
-from functools import lru_cache
 
 import bcrypt
 import pytest
@@ -11,16 +10,11 @@ from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session
 
-from app.core import security
 from app.core.dependencies import get_current_user
 from app.database.connection import get_db
 from app.database.models import Case, Hunt, HuntExecution, User
 from app.main import app
-
-
-@lru_cache(maxsize=4)
-def _cached_password_hash(password: str) -> str:
-    return security.get_password_hash(password)
+from tests.passwords import cached_password_hash
 
 
 @pytest.fixture
@@ -29,7 +23,7 @@ def test_user_with_password(session: Session) -> tuple[User, str]:
     user = User(
         username="testuser",
         email="testuser@example.com",
-        password_hash=_cached_password_hash(password),
+        password_hash=cached_password_hash(password),
         is_active=True,
         role="Investigator",
     )

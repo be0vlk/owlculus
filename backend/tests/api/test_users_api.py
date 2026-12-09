@@ -24,12 +24,12 @@ from app.core.dependencies import (
 )
 from app.core.exception_handler import handle_domain_exception
 from app.core.exceptions import DomainException
-from app.core.security import get_password_hash
 from app.database.connection import get_db
 from app.database.models import User
 from app.main import app
 from tests import client_rate_limiter
 from tests.client_rate_limiter import InMemoryClientRateLimiter
+from tests.passwords import cached_password_hash
 
 
 @pytest.fixture
@@ -850,7 +850,7 @@ class TestUsersAPI:
         legacy_user = User(
             username="legacyadmin",
             email="admin@owlculus.local",
-            password_hash=get_password_hash("legacy-password"),
+            password_hash=cached_password_hash("legacy-password"),
             is_active=True,
             role="Admin",
             is_superadmin=True,

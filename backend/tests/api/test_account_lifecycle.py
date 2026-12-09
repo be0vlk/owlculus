@@ -1,21 +1,14 @@
 """Account identity and revocation regressions through real HTTP authentication."""
 
-from functools import lru_cache
-
 import pytest
 from sqlmodel import Session
 
-from app.core.security import get_password_hash
 from app.database.connection import get_db
 from app.database.models import User
 from app.main import app
+from tests.passwords import cached_password_hash
 
 PASSWORD = "account-password"
-
-
-@lru_cache(maxsize=4)
-def _cached_password_hash(password: str) -> str:
-    return get_password_hash(password)
 
 
 @pytest.fixture
@@ -25,7 +18,7 @@ def accounts(client, engine):
             User(
                 username="admin",
                 email="admin@example.com",
-                password_hash=_cached_password_hash("adminpass"),
+                password_hash=cached_password_hash("adminpass"),
                 role="Admin",
                 is_superadmin=True,
             )

@@ -6,7 +6,6 @@ and comprehensive test data fixtures for the entire test suite. Includes
 mock users, cases, clients, entities, and evidence for testing.
 """
 
-import functools
 import os
 import shutil
 import tempfile
@@ -44,13 +43,13 @@ from app.core.dependencies import get_current_user
 from app.core.rate_limiting import get_login_rate_limiter
 from app.core.security import (
     create_access_token,
-    get_password_hash,
     verify_access_token,
 )
 from app.database import models
 from app.database.connection import get_db, get_observation_engine
 from app.plugins.base_plugin import BasePlugin, PluginRun, ResultEvent
 from tests.login_admission import admitted_login
+from tests.passwords import cached_password_hash
 
 app = main_module.app
 
@@ -69,11 +68,6 @@ class ThrowingPlugin(BasePlugin):
 @pytest.fixture(name="throwing_plugin_class")
 def throwing_plugin_class_fixture():
     return ThrowingPlugin
-
-
-@functools.lru_cache(maxsize=64)
-def _cached_password_hash(password: str) -> str:
-    return get_password_hash(password)
 
 
 def _configure_test_sqlite_connection(dbapi_connection, _connection_record):
@@ -161,7 +155,7 @@ def test_admin_fixture(session):
     admin_user = models.User(
         email="admin@test.com",
         username="admin",
-        password_hash=_cached_password_hash("adminpass"),
+        password_hash=cached_password_hash("adminpass"),
         role="Admin",
         is_active=True,
         is_superadmin=True,
@@ -178,7 +172,7 @@ def admin_user_fixture(session):
     admin_user = models.User(
         email="admin@test.com",
         username="admin",
-        password_hash=_cached_password_hash("adminpass"),
+        password_hash=cached_password_hash("adminpass"),
         role="Admin",
         is_active=True,
         is_superadmin=True,
@@ -194,7 +188,7 @@ def test_user_fixture(session):
     user = models.User(
         email="user@test.com",
         username="user",
-        password_hash=_cached_password_hash("userpass"),
+        password_hash=cached_password_hash("userpass"),
         role="Investigator",
         is_active=True,
     )
@@ -209,7 +203,7 @@ def test_analyst_fixture(session):
     analyst = models.User(
         email="analyst@test.com",
         username="analyst",
-        password_hash=_cached_password_hash("analystpass"),
+        password_hash=cached_password_hash("analystpass"),
         role="Analyst",
         is_active=True,
     )
@@ -224,7 +218,7 @@ def test_investigator_fixture(session):
     investigator = models.User(
         email="investigator@test.com",
         username="investigator",
-        password_hash=_cached_password_hash("investigatorpass"),
+        password_hash=cached_password_hash("investigatorpass"),
         role="Investigator",
         is_active=True,
     )
@@ -305,7 +299,7 @@ def test_inactive_user_fixture(session):
     inactive_user = models.User(
         email="inactive@test.com",
         username="inactive",
-        password_hash=_cached_password_hash("inactivepass"),
+        password_hash=cached_password_hash("inactivepass"),
         role="User",
         is_active=False,
     )
@@ -496,31 +490,6 @@ def expired_token_fixture():
 def invalid_token_fixture():
     """Create an invalid/malformed token for testing"""
     return "invalid.jwt.token"
-
-
-@pytest.fixture(name="test_complete_scenario")
-def test_complete_scenario_fixture(
-    session,
-    test_client,
-    test_admin,
-    test_user,
-    test_analyst,
-    test_case_with_users,
-    test_entities,
-    test_evidence,
-):
-    """Create a complete test scenario with all components"""
-    return {
-        "client": test_client,
-        "case": test_case_with_users,
-        "users": {
-            "admin": test_admin,
-            "investigator": test_user,
-            "analyst": test_analyst,
-        },
-        "entities": test_entities,
-        "evidence": test_evidence[0],
-    }
 
 
 @pytest.fixture(name="db_session")

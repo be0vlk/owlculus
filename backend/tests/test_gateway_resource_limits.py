@@ -14,6 +14,8 @@ import pytest
 
 from tests.deployment import REPOSITORY_ROOT, load_compose_configuration
 
+pytestmark = pytest.mark.timeout(120)
+
 
 @pytest.mark.parametrize("topology", ("direct", "development", "reverse-proxy"))
 def test_every_service_has_bounded_container_logs(topology):

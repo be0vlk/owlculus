@@ -50,7 +50,13 @@ To fix formatting, run `uv run --locked ruff format app tests ../scripts` from `
 
 ## Tests
 
-Add or update tests for every behavior change. Exact testing strategy is up to you, just get as much coverage as you can.
+Add or update tests for every behavior change, keeping the suite fast and focused:
+
+- **Test at the lowest layer that proves the behavior:** prefer pure schema or unit tests over service tests, and service tests over full `TestClient` API calls.
+- **Group related cases:** combine related validation, pagination, and RBAC rejection payloads into one test/loop instead of spinning up a fresh database and `TestClient` lifespan per payload.
+- **Keep datasets minimal:** seed 2–4 records to prove filtering or pagination, and do not add bulk wall-clock benchmark loops to the unit suite.
+- **Reuse shared cached helpers:** use `tests.passwords.cached_password_hash`, `tests.attachment_fixtures`, and `tests.deployment.load_compose_configuration`; avoid `time.sleep` in unit, service, and API tests, and request only the fixtures each test needs.
+- **Avoid vacuous tests:** do not write tests that only verify FastAPI/Pydantic built-in behavior or lack meaningful assertions.
 
 - **Backend**: pytest, under `backend/tests/`.
 - **Frontend**: Vitest, in `__tests__/` folders next to the code they cover.

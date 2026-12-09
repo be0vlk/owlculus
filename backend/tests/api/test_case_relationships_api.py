@@ -1,7 +1,5 @@
 """Case relationship regressions through real login and fresh HTTP sessions."""
 
-from functools import lru_cache
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -12,21 +10,16 @@ from app.core import file_storage
 from app.core.exception_handler import handle_domain_exception
 from app.core.exceptions import DomainException
 from app.core.rate_limiting import get_login_rate_limiter
-from app.core.security import get_password_hash
 from app.database.connection import get_db
 from app.database.models import Case, CaseUserLink, User
 from tests.login_admission import admitted_login
-
-
-@lru_cache(maxsize=4)
-def _cached_password_hash(password: str) -> str:
-    return get_password_hash(password)
+from tests.passwords import cached_password_hash
 
 
 @pytest.fixture
 def relationship_api(engine, tmp_path, monkeypatch):
     monkeypatch.setattr(file_storage, "UPLOAD_DIR", tmp_path / "uploads")
-    password_hash = _cached_password_hash("relationship-pass")
+    password_hash = cached_password_hash("relationship-pass")
     with Session(engine) as db:
         people = {}
         for name, role in [

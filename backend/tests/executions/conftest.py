@@ -1,6 +1,5 @@
 """Real isolated PostgreSQL/Redis and separately supervised process fixture."""
 
-import functools
 import json
 import os
 import signal
@@ -17,9 +16,10 @@ import httpx
 import pytest
 from sqlmodel import Session, SQLModel, create_engine
 
-from app.core.security import create_access_token, encrypt_api_key, get_password_hash
+from app.core.security import create_access_token, encrypt_api_key
 from app.database.models import Case, CaseUserLink, Client, SystemConfiguration, User
 from app.database.upgrade_executions import upgrade
+from tests.passwords import cached_password_hash
 
 
 def eventually(check, timeout=40):
@@ -59,11 +59,6 @@ def free_port():
     with socket.socket() as connection:
         connection.bind(("127.0.0.1", 0))
         return connection.getsockname()[1]
-
-
-@functools.lru_cache(maxsize=None)
-def _cached_password_hash(password: str) -> str:
-    return get_password_hash(password)
 
 
 def _worker_prefix() -> str:
@@ -314,7 +309,7 @@ def execution_system(tmp_path):
             user = User(
                 username="acceptance",
                 email="acceptance@example.com",
-                password_hash=_cached_password_hash("acceptance-password"),
+                password_hash=cached_password_hash("acceptance-password"),
                 role="Investigator",
                 is_active=True,
             )
@@ -363,3 +358,14 @@ def execution_system(tmp_path):
         if engine:
             engine.dispose()
         subprocess.run(["docker", "rm", "-f", *names], capture_output=True, check=False)
+
+
+_EXECUTIONS_DIR = Path(__file__).resolve().parent
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if _EXECUTIONS_DIR in Path(
+            item.path
+        ).resolve().parents and not item.get_closest_marker("timeout"):
+            item.add_marker(pytest.mark.timeout(300))
