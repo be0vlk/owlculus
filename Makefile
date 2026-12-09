@@ -80,7 +80,7 @@ clean:
 # Testing
 test:
 	@echo "🧪 Running backend tests..."
-	cd backend && uv run --locked pytest tests/ -v
+	cd backend && uv run --locked pytest tests/ -v -n auto --dist loadscope
 	@echo "🧪 Running frontend unit tests..."
 	cd frontend && npx vitest run
 
