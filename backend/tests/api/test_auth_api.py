@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+from functools import lru_cache
 
 import bcrypt
 import pytest
@@ -17,13 +18,18 @@ from app.database.models import Case, Hunt, HuntExecution, User
 from app.main import app
 
 
+@lru_cache(maxsize=4)
+def _cached_password_hash(password: str) -> str:
+    return security.get_password_hash(password)
+
+
 @pytest.fixture
 def test_user_with_password(session: Session) -> tuple[User, str]:
     password = "testpassword123"
     user = User(
         username="testuser",
         email="testuser@example.com",
-        password_hash=security.get_password_hash(password),
+        password_hash=_cached_password_hash(password),
         is_active=True,
         role="Investigator",
     )
@@ -105,13 +111,11 @@ def test_login_requires_both_form_fields(client: TestClient, data: dict[str, str
 
 
 @pytest.mark.parametrize("account_state", ["active", "inactive", "missing"])
-@pytest.mark.parametrize("password", ["a" * 73, "é" * 37, "a" * 200, "a" * 201])
 def test_login_rejects_oversized_passwords_consistently(
     session: Session,
     test_user_with_password: tuple[User, str],
     client: TestClient,
     account_state: str,
-    password: str,
 ):
     user, _ = test_user_with_password
     if account_state == "inactive":
@@ -119,11 +123,12 @@ def test_login_rejects_oversized_passwords_consistently(
         session.add(user)
         session.commit()
     username = "missing" if account_state == "missing" else user.username
-    response = client.post(
-        "/api/auth/login", data={"username": username, "password": password}
-    )
-    assert response.status_code == status.HTTP_401_UNAUTHORIZED
-    assert response.json() == {"detail": "Incorrect username or password"}
+    for password in ("a" * 73, "é" * 37, "a" * 200, "a" * 201):
+        response = client.post(
+            "/api/auth/login", data={"username": username, "password": password}
+        )
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+        assert response.json() == {"detail": "Incorrect username or password"}
 
 
 @pytest.mark.asyncio

@@ -6,14 +6,19 @@ and comprehensive test data fixtures for the entire test suite. Includes
 mock users, cases, clients, entities, and evidence for testing.
 """
 
+import functools
 import os
+import shutil
+import tempfile
 from collections.abc import AsyncGenerator
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlmodel import Session, SQLModel, create_engine, select
 
 # Set test environment variables before importing app
@@ -24,10 +29,17 @@ os.environ.setdefault("POSTGRES_HOST", "localhost")
 os.environ.setdefault("POSTGRES_PORT", "5432")
 os.environ.setdefault("POSTGRES_DB", "test_db")
 os.environ.setdefault("FRONTEND_URL", "http://localhost:3000")
+os.environ.setdefault(
+    "OWLCULUS_LOG_FILE",
+    str(
+        Path(tempfile.gettempdir())
+        / f"owlculus-test-{os.environ.get('PYTEST_XDIST_WORKER', 'main')}-{os.getpid()}.log"
+    ),
+)
 
 from app import main as main_module
 from app.core import file_storage
-from app.core.config import settings
+from app.core.config import logging_settings, settings
 from app.core.dependencies import get_current_user
 from app.core.rate_limiting import get_login_rate_limiter
 from app.core.security import (
@@ -59,13 +71,45 @@ def throwing_plugin_class_fixture():
     return ThrowingPlugin
 
 
+@functools.lru_cache(maxsize=64)
+def _cached_password_hash(password: str) -> str:
+    return get_password_hash(password)
+
+
+def _configure_test_sqlite_connection(dbapi_connection, _connection_record):
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA synchronous=OFF")
+    cursor.execute("PRAGMA journal_mode=MEMORY")
+    cursor.close()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_worker_log_file(tmp_path_factory):
+    original_log_file = logging_settings.LOG_FILE
+    logging_settings.LOG_FILE = str(tmp_path_factory.mktemp("logs") / "owlculus.log")
+    yield
+    logging_settings.LOG_FILE = original_log_file
+
+
+@pytest.fixture(scope="session", name="_sqlite_template_db")
+def sqlite_template_db_fixture(tmp_path_factory):
+    template_path = tmp_path_factory.mktemp("sqlite_template") / "template.db"
+    template_engine = create_engine(
+        f"sqlite:///{template_path}", connect_args={"check_same_thread": False}
+    )
+    SQLModel.metadata.create_all(template_engine)
+    template_engine.dispose()
+    return template_path
+
+
 @pytest.fixture(name="engine")
-def engine_fixture(tmp_path):
+def engine_fixture(tmp_path, _sqlite_template_db):
     database_path = tmp_path / "test.db"
+    shutil.copyfile(_sqlite_template_db, database_path)
     engine = create_engine(
         f"sqlite:///{database_path}", connect_args={"check_same_thread": False}
     )
-    SQLModel.metadata.create_all(engine)
+    event.listen(engine, "connect", _configure_test_sqlite_connection)
     yield engine
     engine.dispose()
 
@@ -81,6 +125,9 @@ def session_fixture(engine):
 @pytest.fixture(name="client")
 def client_fixture(engine, session, tmp_path, monkeypatch):
     monkeypatch.setattr(main_module, "engine", engine)
+    monkeypatch.setattr(main_module, "is_rate_limit_storage_ready", lambda: True)
+    monkeypatch.setattr(main_module, "setup_logging", lambda: None)
+    monkeypatch.setattr("app.core.setup.os.fsync", lambda _fd: None)
     monkeypatch.setattr(file_storage, "UPLOAD_DIR", tmp_path / "uploads")
     monkeypatch.setattr(
         "app.core.setup.SETUP_TOKEN_FILE", tmp_path / "setup" / ".setup_token"
@@ -114,7 +161,7 @@ def test_admin_fixture(session):
     admin_user = models.User(
         email="admin@test.com",
         username="admin",
-        password_hash=get_password_hash("adminpass"),
+        password_hash=_cached_password_hash("adminpass"),
         role="Admin",
         is_active=True,
         is_superadmin=True,
@@ -131,7 +178,7 @@ def admin_user_fixture(session):
     admin_user = models.User(
         email="admin@test.com",
         username="admin",
-        password_hash=get_password_hash("adminpass"),
+        password_hash=_cached_password_hash("adminpass"),
         role="Admin",
         is_active=True,
         is_superadmin=True,
@@ -147,7 +194,7 @@ def test_user_fixture(session):
     user = models.User(
         email="user@test.com",
         username="user",
-        password_hash=get_password_hash("userpass"),
+        password_hash=_cached_password_hash("userpass"),
         role="Investigator",
         is_active=True,
     )
@@ -162,7 +209,7 @@ def test_analyst_fixture(session):
     analyst = models.User(
         email="analyst@test.com",
         username="analyst",
-        password_hash=get_password_hash("analystpass"),
+        password_hash=_cached_password_hash("analystpass"),
         role="Analyst",
         is_active=True,
     )
@@ -177,7 +224,7 @@ def test_investigator_fixture(session):
     investigator = models.User(
         email="investigator@test.com",
         username="investigator",
-        password_hash=get_password_hash("investigatorpass"),
+        password_hash=_cached_password_hash("investigatorpass"),
         role="Investigator",
         is_active=True,
     )
@@ -258,7 +305,7 @@ def test_inactive_user_fixture(session):
     inactive_user = models.User(
         email="inactive@test.com",
         username="inactive",
-        password_hash=get_password_hash("inactivepass"),
+        password_hash=_cached_password_hash("inactivepass"),
         role="User",
         is_active=False,
     )
@@ -410,21 +457,17 @@ def test_entities_fixture(session, test_case, test_admin):
 
 
 @pytest.fixture(name="test_evidence")
-def test_evidence_fixture(session, test_case, test_admin):
+def test_evidence_fixture(session, test_case, test_admin, tmp_path):
     """Create test evidence files"""
-    import os
-    import tempfile
-
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".txt") as tmp_file:
-        tmp_file.write(b"Test evidence content")
-        tmp_file_path = tmp_file.name
+    tmp_file_path = tmp_path / "test_evidence.txt"
+    tmp_file_path.write_bytes(b"Test evidence content")
 
     evidence = models.Evidence(
         case_id=test_case.id,
         evidence_name="test_evidence.txt",
         evidence_description="Test evidence file",
         evidence_type="document",
-        file_path=tmp_file_path,
+        file_path=str(tmp_file_path),
         file_size=21,  # Size of "Test evidence content"
         file_hash="abc123def456",
         uploaded_by_id=test_admin.id,
@@ -434,8 +477,7 @@ def test_evidence_fixture(session, test_case, test_admin):
     session.refresh(evidence)
 
     def cleanup():
-        if os.path.exists(tmp_file_path):
-            os.remove(tmp_file_path)
+        tmp_file_path.unlink(missing_ok=True)
 
     return evidence, cleanup
 

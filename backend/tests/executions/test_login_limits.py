@@ -93,10 +93,7 @@ async def test_shared_budget_precedes_verification(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("account_state", ["active", "inactive", "missing"])
-async def test_account_exhaustion_and_expiry(
-    execution_system, monkeypatch, account_state
-):
+async def test_account_exhaustion_and_expiry(execution_system, monkeypatch):
     from app.core import security
     from app.database.models import User
 
@@ -104,18 +101,34 @@ async def test_account_exhaustion_and_expiry(
     monkeypatch.setattr(settings, "AUTH_REDIS_URL", system.env["AUTH_REDIS_URL"])
     monkeypatch.setattr(settings, "LOGIN_ACCOUNT_MAX_ATTEMPTS", 1)
     monkeypatch.setattr(settings, "LOGIN_LIMIT_WINDOW_SECONDS", 1)
-    if account_state == "inactive":
-        with Session(system.engine) as db:
-            user = db.get(User, system.user_id)
-            user.is_active = False
-            db.add(user)
-            db.commit()
-    username = "absent" if account_state == "missing" else "acceptance"
+    with Session(system.engine) as db:
+        active_user = db.get(User, system.user_id)
+        assert active_user is not None
+        db.add(
+            User(
+                username="inactive-acceptance",
+                email="inactive-acceptance@example.com",
+                password_hash=active_user.password_hash,
+                role="Investigator",
+                is_active=False,
+            )
+        )
+        db.commit()
+
+    accounts = [
+        ("absent", 401),
+        ("inactive-acceptance", 401),
+        ("acceptance", 200),
+    ]
     async with AsyncClient(
         transport=ASGITransport(app=login_app(system)), base_url="http://test"
     ) as api:
-        data = {"username": username, "password": "wrong"}
-        assert (await api.post("/auth/login", data=data)).status_code == 401
+        for username, _ in accounts:
+            assert (
+                await api.post(
+                    "/auth/login", data={"username": username, "password": "wrong"}
+                )
+            ).status_code == 401
         with monkeypatch.context() as blocked:
 
             def forbidden(*args, **kwargs):
@@ -125,14 +138,19 @@ async def test_account_exhaustion_and_expiry(
 
             blocked.setattr(Session, "exec", forbidden)
             blocked.setattr(security, "verify_password", forbidden)
-            rejected = await api.post("/auth/login", data=data)
-            assert rejected.status_code == 429
-            assert rejected.headers["Retry-After"] == "1"
+            for username, _ in accounts:
+                rejected = await api.post(
+                    "/auth/login", data={"username": username, "password": "wrong"}
+                )
+                assert rejected.status_code == 429
+                assert rejected.headers["Retry-After"] == "1"
         await asyncio.sleep(1.05)
-        recovered = await api.post(
-            "/auth/login", data={**data, "password": "acceptance-password"}
-        )
-        assert recovered.status_code == (200 if account_state == "active" else 401)
+        for username, expected_status in accounts:
+            recovered = await api.post(
+                "/auth/login",
+                data={"username": username, "password": "acceptance-password"},
+            )
+            assert recovered.status_code == expected_status
 
 
 @pytest.mark.asyncio

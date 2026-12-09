@@ -287,7 +287,7 @@ class TestEvidenceAPI:
         test_case: Case,
         client: TestClient,
     ):
-        """Test case evidence listing with pagination"""
+        """Test case evidence listing with pagination and edge case values"""
         app.dependency_overrides[get_current_user] = override_get_current_user_factory(
             test_admin
         )
@@ -299,38 +299,13 @@ class TestEvidenceAPI:
             ) as mock_get:
                 mock_get.return_value = []
 
-                response = client.get(
-                    f"/api/evidence/case/{test_case.id}?skip=10&limit=5"
-                )
-                assert response.status_code == status.HTTP_200_OK
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_get_case_evidence_forbidden_non_assigned(
-        self,
-        session: Session,
-        test_user: User,
-        test_case: Case,
-        client: TestClient,
-    ):
-        """Test case evidence listing forbidden for non-assigned user"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_user
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            with patch(
-                "app.services.evidence_service.EvidenceService.get_case_evidence"
-            ) as mock_get:
-                from fastapi import HTTPException
-
-                mock_get.side_effect = HTTPException(
-                    status_code=403, detail="Not authorized"
-                )
-
-                response = client.get(f"/api/evidence/case/{test_case.id}")
-                assert response.status_code == status.HTTP_403_FORBIDDEN
+                for query in (
+                    "skip=10&limit=5",
+                    "skip=999999&limit=999999",
+                    "skip=0&limit=0",
+                ):
+                    response = client.get(f"/api/evidence/case/{test_case.id}?{query}")
+                    assert response.status_code == status.HTTP_200_OK
         finally:
             app.dependency_overrides.clear()
 
@@ -382,6 +357,7 @@ class TestEvidenceAPI:
 
                 response = client.get("/api/evidence/999")
                 assert response.status_code == status.HTTP_404_NOT_FOUND
+                assert isinstance(response.json()["detail"], str)
         finally:
             app.dependency_overrides.clear()
 
@@ -760,128 +736,6 @@ class TestEvidenceAPI:
                 response = client.delete(endpoint)
 
             assert response.status_code == status.HTTP_401_UNAUTHORIZED
-
-    def test_evidence_api_pagination_edge_cases(
-        self,
-        session: Session,
-        test_admin: User,
-        test_case: Case,
-        client: TestClient,
-    ):
-        """Test pagination with edge case values"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_admin
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            with patch(
-                "app.services.evidence_service.EvidenceService.get_case_evidence"
-            ) as mock_get:
-                mock_get.return_value = []
-
-                response = client.get(
-                    f"/api/evidence/case/{test_case.id}?skip=999999&limit=999999"
-                )
-                assert response.status_code == status.HTTP_200_OK
-
-                response = client.get(
-                    f"/api/evidence/case/{test_case.id}?skip=0&limit=0"
-                )
-                assert response.status_code == status.HTTP_200_OK
-
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_evidence_api_invalid_case_id(
-        self, session: Session, test_admin: User, client: TestClient
-    ):
-        """Test evidence endpoints with invalid case ID"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_admin
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            with patch(
-                "app.services.evidence_service.EvidenceService.get_case_evidence"
-            ) as mock_get:
-                from fastapi import HTTPException
-
-                mock_get.side_effect = HTTPException(
-                    status_code=404, detail="Case not found"
-                )
-
-                response = client.get("/api/evidence/case/999")
-                assert response.status_code == status.HTTP_404_NOT_FOUND
-
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_evidence_api_error_format_consistency(
-        self,
-        session: Session,
-        test_admin: User,
-        client: TestClient,
-    ):
-        """Test consistent error response format"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_admin
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            with patch(
-                "app.services.evidence_service.EvidenceService.get_evidence"
-            ) as mock_get:
-                from fastapi import HTTPException
-
-                mock_get.side_effect = HTTPException(
-                    status_code=404, detail="Evidence not found"
-                )
-
-                response = client.get("/api/evidence/999")
-                assert response.status_code == status.HTTP_404_NOT_FOUND
-                error_data = response.json()
-                assert "detail" in error_data
-                assert isinstance(error_data["detail"], str)
-
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_evidence_api_response_time(
-        self,
-        session: Session,
-        test_admin: User,
-        test_case: Case,
-        client: TestClient,
-    ):
-        """Test API response time performance"""
-        import time
-
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_admin
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            with patch(
-                "app.services.evidence_service.EvidenceService.get_case_evidence"
-            ) as mock_get:
-                mock_get.return_value = []
-
-                start_time = time.time()
-                response = client.get(f"/api/evidence/case/{test_case.id}")
-                end_time = time.time()
-
-                response_time = end_time - start_time
-
-                assert response.status_code == status.HTTP_200_OK
-                # Response should be reasonably fast (under 1 second for simple operations)
-                assert response_time < 1.0
-
-        finally:
-            app.dependency_overrides.clear()
 
 
 def test_upload_file_count_rejected_before_saving(

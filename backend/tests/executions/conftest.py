@@ -1,12 +1,15 @@
 """Real isolated PostgreSQL/Redis and separately supervised process fixture."""
 
+import functools
 import json
 import os
 import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import uuid4
 
@@ -21,22 +24,51 @@ from app.database.upgrade_executions import upgrade
 
 def eventually(check, timeout=40):
     deadline = time.monotonic() + timeout
+    interval = 0.02
     last = None
-    while time.monotonic() < deadline:
+    while True:
         try:
             result = check()
             if result:
                 return result
         except (OSError, httpx.HTTPError) as error:
             last = error
-        time.sleep(0.1)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(interval, remaining))
+        interval = min(0.1, interval * 1.5)
     raise AssertionError(f"Readiness deadline exceeded: {last}")
 
 
+_USED_PORTS: set[int] = set()
+_PORT_LOCK = threading.Lock()
+
+
 def free_port():
+    with _PORT_LOCK:
+        for _ in range(32):
+            with socket.socket() as connection:
+                connection.bind(("127.0.0.1", 0))
+                port = connection.getsockname()[1]
+            if port not in _USED_PORTS:
+                _USED_PORTS.add(port)
+                if len(_USED_PORTS) > 1024:
+                    _USED_PORTS.clear()
+                return port
     with socket.socket() as connection:
         connection.bind(("127.0.0.1", 0))
         return connection.getsockname()[1]
+
+
+@functools.lru_cache(maxsize=None)
+def _cached_password_hash(password: str) -> str:
+    return get_password_hash(password)
+
+
+def _worker_prefix() -> str:
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "")
+    return f"{worker}-" if worker else ""
 
 
 class ExecutionSystem:
@@ -52,7 +84,7 @@ class ExecutionSystem:
         command = [sys.executable, *args]
         image = os.environ.get("EXECUTION_TEST_IMAGE")
         if image:
-            name = f"owlculus-smoke-{uuid4().hex[:12]}"
+            name = f"owlculus-smoke-{_worker_prefix()}{uuid4().hex[:12]}"
             command = [
                 "docker",
                 "run",
@@ -95,15 +127,30 @@ class ExecutionSystem:
         return process
 
     def api(self):
-        port = free_port()
-        process = self.start("-m", "tests.executions.runtime", "api", str(port))
-        client = httpx.Client(
-            base_url=f"http://127.0.0.1:{port}",
-            headers={"Authorization": f"Bearer {self.token}"},
-            timeout=5,
-        )
-        eventually(lambda: client.get("/health/ready").status_code == 200)
-        return process, client
+        for attempt in range(3):
+            port = free_port()
+            process = self.start("-m", "tests.executions.runtime", "api", str(port))
+            client = httpx.Client(
+                base_url=f"http://127.0.0.1:{port}",
+                headers={"Authorization": f"Bearer {self.token}"},
+                timeout=5,
+            )
+            try:
+
+                def ready():
+                    if process.poll() is not None:
+                        raise RuntimeError(
+                            f"API process exited early ({process.returncode})"
+                        )
+                    return client.get("/health/ready").status_code == 200
+
+                eventually(ready)
+                return process, client
+            except RuntimeError:
+                client.close()
+                self.stop(process)
+                if attempt == 2:
+                    raise
 
     def worker(self):
         return self.start("-m", "tests.executions.runtime", "worker")
@@ -136,24 +183,52 @@ def execution_system(tmp_path):
         pytest.skip(
             "Set RUN_EXECUTION_ACCEPTANCE=1 to run isolated Docker PostgreSQL/Redis acceptance"
         )
-    namespace = f"owlculus-execution-{uuid4().hex[:12]}"
-    names = []
+    namespace = f"owlculus-execution-{_worker_prefix()}{uuid4().hex[:12]}"
+    specs = [
+        (
+            "db",
+            "postgres:15-alpine",
+            5432,
+            ["-e", "POSTGRES_PASSWORD=acceptance", "-e", "POSTGRES_DB=acceptance"],
+            [],
+        ),
+        (
+            "redis",
+            "redis:7-alpine",
+            6379,
+            [],
+            [
+                "redis-server",
+                "--appendonly",
+                "yes",
+                "--maxmemory",
+                "256mb",
+                "--maxmemory-policy",
+                "noeviction",
+            ],
+        ),
+        (
+            "auth-redis",
+            "redis:7-alpine",
+            6379,
+            [],
+            [
+                "redis-server",
+                "--appendonly",
+                "yes",
+                "--maxmemory",
+                "256mb",
+                "--maxmemory-policy",
+                "noeviction",
+            ],
+        ),
+    ]
+    names = [f"{namespace}-{suffix}" for suffix, *_ in specs]
     system = None
     engine = None
     try:
-        ports = []
-        for suffix, image, port, extra in [
-            (
-                "db",
-                "postgres:15-alpine",
-                5432,
-                ["-e", "POSTGRES_PASSWORD=acceptance", "-e", "POSTGRES_DB=acceptance"],
-            ),
-            ("redis", "redis:7-alpine", 6379, []),
-            ("auth-redis", "redis:7-alpine", 6379, []),
-        ]:
-            name = f"{namespace}-{suffix}"
-            names.append(name)
+
+        def start_container(name, image, port, extra, command_args):
             subprocess.run(
                 [
                     "docker",
@@ -166,25 +241,27 @@ def execution_system(tmp_path):
                     f"127.0.0.1::{port}",
                     *extra,
                     image,
-                    *(
-                        [
-                            "redis-server",
-                            "--appendonly",
-                            "yes",
-                            "--maxmemory",
-                            "256mb",
-                            "--maxmemory-policy",
-                            "noeviction",
-                        ]
-                        if suffix in {"redis", "auth-redis"}
-                        else []
-                    ),
+                    *command_args,
                 ],
                 check=True,
                 capture_output=True,
             )
             info = json.loads(subprocess.check_output(["docker", "inspect", name]))[0]
-            ports.append(info["NetworkSettings"]["Ports"][f"{port}/tcp"][0]["HostPort"])
+            return info["NetworkSettings"]["Ports"][f"{port}/tcp"][0]["HostPort"]
+
+        with ThreadPoolExecutor(max_workers=len(specs)) as executor:
+            futures = [
+                executor.submit(
+                    start_container,
+                    f"{namespace}-{suffix}",
+                    image,
+                    port,
+                    extra,
+                    command_args,
+                )
+                for suffix, image, port, extra, command_args in specs
+            ]
+            ports = [future.result() for future in futures]
         from app.core.config import settings
 
         env = {
@@ -237,7 +314,7 @@ def execution_system(tmp_path):
             user = User(
                 username="acceptance",
                 email="acceptance@example.com",
-                password_hash=get_password_hash("acceptance-password"),
+                password_hash=_cached_password_hash("acceptance-password"),
                 role="Investigator",
                 is_active=True,
             )
@@ -285,7 +362,4 @@ def execution_system(tmp_path):
             system.close()
         if engine:
             engine.dispose()
-        for name in names:
-            subprocess.run(
-                ["docker", "rm", "-f", name], capture_output=True, check=False
-            )
+        subprocess.run(["docker", "rm", "-f", *names], capture_output=True, check=False)

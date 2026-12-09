@@ -1,5 +1,7 @@
 """Shared interface for inspecting supported Docker Compose topologies."""
 
+import copy
+import functools
 import json
 import os
 import subprocess
@@ -11,10 +13,10 @@ COMPOSE_SCRIPT = REPOSITORY_ROOT / "scripts/compose.sh"
 SUPPORTED_TOPOLOGIES = ("direct", "development", "reverse-proxy")
 
 
-def load_compose_configuration(
-    topology: str, *, environment_overrides: dict[str, str] | None = None
+@functools.lru_cache(maxsize=None)
+def _load_compose_configuration_cached(
+    topology: str, overrides: tuple[tuple[str, str], ...]
 ) -> dict[str, Any]:
-    """Render one supported topology through Docker Compose's merge semantics."""
     environment = os.environ.copy()
     for variable in (
         "DEV_BIND_HOST",
@@ -40,7 +42,7 @@ def load_compose_configuration(
         "SECRET_KEY",
     ):
         environment.pop(variable, None)
-    environment.update(environment_overrides or {})
+    environment.update(overrides)
 
     completed = subprocess.run(
         [
@@ -59,3 +61,11 @@ def load_compose_configuration(
         text=True,
     )
     return json.loads(completed.stdout)
+
+
+def load_compose_configuration(
+    topology: str, *, environment_overrides: dict[str, str] | None = None
+) -> dict[str, Any]:
+    """Render one supported topology through Docker Compose's merge semantics."""
+    overrides = tuple(sorted((environment_overrides or {}).items()))
+    return copy.deepcopy(_load_compose_configuration_cached(topology, overrides))

@@ -20,8 +20,8 @@ from app.database.models import Case, Client, SystemConfiguration, User
 from app.database.runtime_role import provision_runtime_role
 
 
-@pytest.fixture
-def bootstrap_engine():
+@pytest.fixture(scope="module")
+def postgres_server():
     name = f"owlculus-role-test-{uuid.uuid4().hex[:12]}"
     subprocess.run(
         [
@@ -34,8 +34,6 @@ def bootstrap_engine():
             name,
             "-e",
             "POSTGRES_PASSWORD=fixture-bootstrap",
-            "-e",
-            "POSTGRES_DB=fixture",
             "-p",
             "127.0.0.1::5432",
             "postgres:15-alpine",
@@ -43,28 +41,49 @@ def bootstrap_engine():
         check=True,
         capture_output=True,
     )
-    engine = None
+    admin_engine = None
     try:
         address = subprocess.check_output(
             ["docker", "port", name, "5432/tcp"], text=True
         ).strip()
-        engine = create_engine(
-            f"postgresql://postgres:fixture-bootstrap@{address}/fixture",
+        admin_engine = create_engine(
+            f"postgresql://postgres:fixture-bootstrap@{address}/postgres",
+            isolation_level="AUTOCOMMIT",
             hide_parameters=True,
         )
-        for _ in range(100):
+        for _ in range(200):
             try:
-                with engine.connect():
+                with admin_engine.connect():
                     break
             except DBAPIError:
-                time.sleep(0.1)
+                time.sleep(0.05)
         else:
             pytest.fail("Disposable PostgreSQL did not become ready")
+        yield admin_engine, address
+    finally:
+        if admin_engine is not None:
+            admin_engine.dispose()
+        subprocess.run(["docker", "rm", "-f", name], check=True, capture_output=True)
+
+
+@pytest.fixture
+def bootstrap_engine(postgres_server):
+    admin_engine, address = postgres_server
+    database = f"fixture_{uuid.uuid4().hex[:12]}"
+    with admin_engine.connect() as connection:
+        connection.execute(text(f"CREATE DATABASE {database}"))
+    engine = create_engine(
+        f"postgresql://postgres:fixture-bootstrap@{address}/{database}",
+        hide_parameters=True,
+    )
+    try:
         yield engine
     finally:
-        if engine is not None:
-            engine.dispose()
-        subprocess.run(["docker", "rm", "-f", name], check=True, capture_output=True)
+        engine.dispose()
+        with admin_engine.connect() as connection:
+            connection.execute(text(f"DROP DATABASE IF EXISTS {database} WITH (FORCE)"))
+            for role in ("app_runtime", "elevated", "member"):
+                connection.execute(text(f"DROP ROLE IF EXISTS {role}"))
 
 
 @pytest.mark.parametrize("existing", [False, True])

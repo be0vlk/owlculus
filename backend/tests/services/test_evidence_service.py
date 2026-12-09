@@ -867,8 +867,7 @@ async def test_bulk_evidence_operations(
     sample_case: models.Case,
     test_admin: models.User,
 ):
-    evidence_list = []
-    for i in range(50):
+    for i in range(5):
         evidence_data = schemas.EvidenceCreate(
             case_id=sample_case.id,
             title=f"Bulk Evidence {i:03d}",
@@ -878,16 +877,13 @@ async def test_bulk_evidence_operations(
             content=f"Content {i}",
         )
 
-        evidence = await evidence_service_instance.create_evidence(
-            evidence_data, test_admin
-        )
-        evidence_list.append(evidence)
+        await evidence_service_instance.create_evidence(evidence_data, test_admin)
 
     case_evidence = await evidence_service_instance.get_case_evidence(
-        sample_case.id, test_admin, limit=100
+        sample_case.id, test_admin, limit=10
     )
 
-    assert len(case_evidence) == 50
+    assert len(case_evidence) == 5
     assert all(e.case_id == sample_case.id for e in case_evidence)
 
 

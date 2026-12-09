@@ -103,6 +103,10 @@ class TestClientsAPI:
             data = response.json()
             assert len(data) >= 1
             assert any(item["name"] == "Test Client" for item in data)
+
+            for query in ("skip=0&limit=10", "skip=0&limit=0"):
+                paginated = client.get(f"/api/clients/?{query}")
+                assert paginated.status_code == status.HTTP_200_OK
         finally:
             app.dependency_overrides.clear()
 
@@ -312,28 +316,17 @@ class TestClientsAPI:
         finally:
             app.dependency_overrides.clear()
 
-    def test_create_client_invalid_email(self, client: TestClient):
-        """Test client creation with invalid email"""
-        # Test without authentication to get validation error first
-        client_data = {"name": "New Client", "email": "invalid-email"}
-
-        response = client.post("/api/clients/", json=client_data)
-        # Will get 401 due to missing auth, but that's expected for this endpoint
-        assert response.status_code in [
-            status.HTTP_401_UNAUTHORIZED,
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-        ]
-
-    def test_create_client_missing_name(self, client: TestClient):
-        """Test client creation without required name field"""
-        client_data = {"email": "test@example.com"}
-
-        response = client.post("/api/clients/", json=client_data)
-        # Will get 401 due to missing auth, but that's expected for this endpoint
-        assert response.status_code in [
-            status.HTTP_401_UNAUTHORIZED,
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-        ]
+    def test_create_client_invalid_payloads(self, client: TestClient):
+        """Test client creation with invalid email or missing required name"""
+        for client_data in (
+            {"name": "New Client", "email": "invalid-email"},
+            {"email": "test@example.com"},
+        ):
+            response = client.post("/api/clients/", json=client_data)
+            assert response.status_code in [
+                status.HTTP_401_UNAUTHORIZED,
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+            ]
 
     def test_create_client_duplicate_email(
         self,
@@ -603,25 +596,6 @@ class TestClientsAPI:
                 status.HTTP_201_CREATED,
                 status.HTTP_400_BAD_REQUEST,
             ]
-
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_clients_api_pagination(
-        self, session: Session, test_admin: User, client: TestClient
-    ):
-        """Test pagination parameters"""
-        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
-            test_admin
-        )
-        app.dependency_overrides[get_db] = override_get_db_factory(session)
-
-        try:
-            response = client.get("/api/clients/?skip=0&limit=10")
-            assert response.status_code == status.HTTP_200_OK
-
-            response = client.get("/api/clients/?skip=0&limit=0")
-            assert response.status_code == status.HTTP_200_OK
 
         finally:
             app.dependency_overrides.clear()

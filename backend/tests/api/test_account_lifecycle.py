@@ -1,5 +1,7 @@
 """Account identity and revocation regressions through real HTTP authentication."""
 
+from functools import lru_cache
+
 import pytest
 from sqlmodel import Session
 
@@ -11,6 +13,11 @@ from app.main import app
 PASSWORD = "account-password"
 
 
+@lru_cache(maxsize=4)
+def _cached_password_hash(password: str) -> str:
+    return get_password_hash(password)
+
+
 @pytest.fixture
 def accounts(client, engine):
     with Session(engine) as db:
@@ -18,7 +25,7 @@ def accounts(client, engine):
             User(
                 username="admin",
                 email="admin@example.com",
-                password_hash=get_password_hash("adminpass"),
+                password_hash=_cached_password_hash("adminpass"),
                 role="Admin",
                 is_superadmin=True,
             )
@@ -298,9 +305,16 @@ def test_deleted_account_token_cannot_follow_recreated_account(accounts):
     )
 
 
-@pytest.mark.parametrize(
-    "claims",
-    [
+def test_malformed_and_legacy_claims_are_rejected(accounts):
+    import jwt
+
+    from app.core.config import settings
+
+    client, _, _, token = accounts
+    base_payload = jwt.decode(
+        token["Authorization"].split()[1], options={"verify_signature": False}
+    )
+    claim_cases = [
         {},
         {"sub": "original"},
         {"sub": "12345", "session_version": 0},
@@ -314,30 +328,22 @@ def test_deleted_account_token_cannot_follow_recreated_account(accounts):
         {"session_version": 0.0},
         {"session_version": []},
         {"exp": None},
-    ],
-)
-def test_malformed_and_legacy_claims_are_rejected(accounts, claims):
-    import jwt
-
-    from app.core.config import settings
-
-    client, _, _, token = accounts
-    payload = jwt.decode(
-        token["Authorization"].split()[1], options={"verify_signature": False}
-    )
-    if not claims:
-        payload.pop("session_version")
-    else:
-        payload.update(claims)
-    forged = jwt.encode(
-        payload, settings.SECRET_KEY.get_secret_value(), algorithm="HS256"
-    )
-    assert (
-        client.get(
-            "/api/users/me", headers={"Authorization": f"Bearer {forged}"}
-        ).status_code
-        == 401
-    )
+    ]
+    for claims in claim_cases:
+        payload = dict(base_payload)
+        if not claims:
+            payload.pop("session_version")
+        else:
+            payload.update(claims)
+        forged = jwt.encode(
+            payload, settings.SECRET_KEY.get_secret_value(), algorithm="HS256"
+        )
+        assert (
+            client.get(
+                "/api/users/me", headers={"Authorization": f"Bearer {forged}"}
+            ).status_code
+            == 401
+        )
 
 
 def test_inconsistent_analyst_lead_cannot_create_tasks(accounts, engine):

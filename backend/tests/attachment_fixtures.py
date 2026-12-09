@@ -1,11 +1,12 @@
 """Small synthetic OOXML containers containing known investigation facts."""
 
+import functools
 import struct
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
-def office(extension, *, extra=None):
+def _build_office(extension, *, extra=None):
     word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
     sheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     drawing = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -60,6 +61,18 @@ def office(extension, *, extra=None):
     )
 
 
+@functools.lru_cache(maxsize=None)
+def _cached_office(extension):
+    return _build_office(extension)
+
+
+def office(extension, *, extra=None):
+    if extra is None:
+        return _cached_office(extension)
+    return _build_office(extension, extra=extra)
+
+
+@functools.lru_cache(maxsize=None)
 def screenshot(format="PNG", label="Ada -> Acme"):
     import io
 
@@ -74,7 +87,8 @@ def screenshot(format="PNG", label="Ada -> Acme"):
     return output.getvalue()
 
 
-def document(kinds=("text", "scan")):
+@functools.lru_cache(maxsize=None)
+def _cached_document(kinds):
     import io
 
     from fpdf import FPDF
@@ -90,6 +104,11 @@ def document(kinds=("text", "scan")):
     return bytes(pdf.output())
 
 
+def document(kinds=("text", "scan")):
+    return _cached_document(tuple(kinds))
+
+
+@functools.lru_cache(maxsize=None)
 def password_protected_office():
     """Minimal compound file holding only the EncryptedPackage entry Office writes."""
     end, free = 0xFFFFFFFE, 0xFFFFFFFF

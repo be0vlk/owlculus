@@ -15,9 +15,11 @@ from fastapi.testclient import TestClient
 from pypdf import PdfReader
 from sqlmodel import Session
 
+from app import main as main_module
 from app.core import file_storage
 from app.core.config import settings
 from app.core.dependencies import get_current_user
+from app.database.connection import get_db, get_observation_engine
 from app.database.models import (
     Case,
     CaseUserLink,
@@ -566,7 +568,7 @@ def test_case_bundle_logs_the_export_event(
 
 
 def test_case_bundle_pdf_failure_returns_500_logs_and_removes_the_temp_file(
-    client: TestClient,
+    engine,
     session: Session,
     case_export_user: User,
     case_export_case: Case,
@@ -594,7 +596,18 @@ def test_case_bundle_pdf_failure_returns_500_logs_and_removes_the_temp_file(
         )
     )
     session.commit()
-    app.dependency_overrides[get_current_user] = lambda: case_export_user
+    monkeypatch.setattr(main_module, "engine", engine)
+    monkeypatch.setattr(file_storage, "UPLOAD_DIR", tmp_path / "uploads")
+    monkeypatch.setattr(
+        "app.core.setup.SETUP_TOKEN_FILE", tmp_path / "setup" / ".setup_token"
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: session)
+    monkeypatch.setitem(
+        app.dependency_overrides, get_observation_engine, lambda: engine
+    )
+    monkeypatch.setitem(
+        app.dependency_overrides, get_current_user, lambda: case_export_user
+    )
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     rendered_json = RenderedHuntExecutionExport(
         content=b"{}", media_type="application/json"
