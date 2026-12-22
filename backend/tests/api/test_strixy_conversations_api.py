@@ -355,7 +355,19 @@ def test_run_limits_are_distinct_from_execution_failure(
     assert saved["messages"][-1]["content"] == "Partial finding"
     monkeypatch.setattr(
         "app.core.strixy_config.get_strixy_config",
-        lambda _db: StrixyConfig(max_messages=1),
+        lambda _db: StrixyConfig(max_messages=2),
+    )
+    for path, body in [
+        ("messages", {"content": "More"}),
+        (f"runs/{accepted['id']}/continue", None),
+    ]:
+        full = client.post(f"{detail}/{path}", headers=owner, json=body)
+        assert full.status_code == 429
+        assert "message limit" in full.json()["detail"]
+    assert client.get(detail, headers=owner).json() == saved
+    monkeypatch.setattr(
+        "app.core.strixy_config.get_strixy_config",
+        lambda _db: StrixyConfig(max_input_bytes=100),
     )
     limited = client.post(
         f"{detail}/messages", headers=owner, json={"content": "More"}

@@ -16,7 +16,7 @@ from app.database.models import (
     StrixyShare,
 )
 from app.services.strixy_conversations import StrixyConversations
-from app.services.strixy_sources import CaseSources, encoded
+from app.services.strixy_sources import encoded
 
 
 class StrixyShares:
@@ -63,9 +63,7 @@ class StrixyShares:
                 if grounding:
                     provenance.extend(grounding.provenance)
             provenance = list({encoded(ref): ref for ref in provenance}.values())
-            if not CaseSources(
-                self.db, self.conversations.human, self.conversations.case_id
-            ).validate_provenance(provenance):
+            if not self.conversations.reader.validate_provenance(provenance):
                 raise ResourceNotFoundException("Snapshot unavailable")
             # JSON storage preserves timestamps independently of the original rows.
             share = StrixyShare(
@@ -120,9 +118,7 @@ class StrixyShares:
 
     def authorized(self, share_id: str):
         share = self.locked(share_id)
-        if not CaseSources(
-            self.db, self.conversations.human, self.conversations.case_id
-        ).validate_provenance(share.provenance):
+        if not self.conversations.reader.validate_provenance(share.provenance):
             raise ResourceNotFoundException("Snapshot unavailable")
         return share
 
