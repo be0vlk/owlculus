@@ -411,3 +411,69 @@ def test_attachment_citations_and_coverage_survive_repeated_sharing(
         assert copied.status_code == 201
         assert client.delete(detail, headers=owner).status_code == 204
         detail = f"/api/strixy/cases/{assigned}/conversations/{copied.json()['id']}"
+
+
+def test_each_request_checks_a_source_once_whatever_the_message_count(
+    client,
+    assigned,
+    configured,
+    analyst_token,
+    test_analyst,
+    restricted,
+    session,
+    engine,
+    monkeypatch,
+):
+    from app.services import strixy_sources
+    from app.services.strixy_conversations import StrixyConversations
+
+    monkeypatch.setattr(
+        StrixyService, "generate", lambda *args: ProviderReply(content="Finding")
+    )
+    detail, owner = fixtures.new_conversation(client, assigned, analyst_token)
+    fixtures.turn(client, detail, owner, engine)
+    run = client.post(
+        f"{detail}/messages", headers=owner, json={"content": "Cancelled question"}
+    ).json()
+    client.post(f"{detail}/runs/{run['id']}/cancel", headers=owner)
+    last = client.get(detail, headers=owner).json()["messages"][-1]
+    share = client.post(
+        f"{detail}/shares", headers=owner, json={"through_message_id": last["id"]}
+    ).json()
+    url = f"/api/strixy/cases/{assigned}/shares/{share['id']}"
+    copied = client.post(f"{url}/copy", headers=owner).json()["id"]
+
+    reads, checks = [], []
+    read = strixy_sources.CaseSources.read
+
+    def counted_read(self, source_id):
+        reads.append(source_id)
+        return read(self, source_id)
+
+    class CountedAccess(strixy_sources.CaseAccess):
+        def readable(self, user, case_id):
+            checks.append((user.id, case_id))
+            return super().readable(user, case_id)
+
+    monkeypatch.setattr(strixy_sources.CaseSources, "read", counted_read)
+    monkeypatch.setattr(strixy_sources, "CaseAccess", CountedAccess)
+
+    def viewed(path):
+        response = client.get(path, headers=owner)
+        assert response.status_code == 200
+        return response.json()["messages"]
+
+    def history():
+        conversations = StrixyConversations(session, test_analyst, assigned)
+        return conversations.authorized_history(copied)[0]
+
+    for load in (
+        lambda: viewed(url),
+        lambda: viewed(f"/api/strixy/cases/{assigned}/conversations/{copied}"),
+        history,
+    ):
+        reads.clear()
+        checks.clear()
+        assert len(load()) == 3
+        assert len(reads) == len(set(reads)) > 1
+        assert len(checks) == len(set(checks)) > 2

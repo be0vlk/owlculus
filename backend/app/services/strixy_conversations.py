@@ -2,6 +2,7 @@
 
 import builtins
 import json
+from functools import cached_property
 
 from sqlalchemy import delete, func
 from sqlmodel import Session, col, select
@@ -39,6 +40,10 @@ COPIED_QUESTION_NOTICE = (
 class StrixyConversations:
     def __init__(self, db: Session, human: User, case_id: int):
         self.db, self.human, self.case_id = db, human, case_id
+
+    @cached_property
+    def reader(self) -> CaseSources:
+        return CaseSources(self.db, self.human, self.case_id)
 
     def authorized(self):
         return require_strixy_access(self.db, self.human, self.case_id)
@@ -153,7 +158,7 @@ class StrixyConversations:
         ).first()
 
     def authorized_history(self, conversation_id: str):
-        reader = CaseSources(self.db, self.human, self.case_id)
+        reader = self.reader
         history, inherited = [], []
         for message in self.messages(conversation_id):
             grounding = self.grounding_for(message)
@@ -200,8 +205,7 @@ class StrixyConversations:
         )
 
     def grounded_view(self, data, provenance, saved_citations, coverage):
-        reader = CaseSources(self.db, self.human, self.case_id)
-        if not reader.validate_provenance(provenance):
+        if not self.reader.validate_provenance(provenance):
             return data | {
                 "content": "",
                 "withheld": True,
@@ -212,7 +216,9 @@ class StrixyConversations:
         citations = []
         source_labels = {}
         for citation in saved_citations:
-            source = reader.read(citation["source_id"])
+            source = self.reader.read_summary(citation["source_id"])
+            if source is None:
+                raise ResourceNotFoundException("Source unavailable")
             parts = citation["field"].split(":")
             page_query = (
                 f"?unit={int(parts[2])}"
@@ -266,9 +272,7 @@ class StrixyConversations:
             source_coverage=None,
             model_calls=progress.model_calls if progress else 0,
         )
-        if ledger and CaseSources(
-            self.db, self.human, self.case_id
-        ).validate_provenance(ledger.provenance):
+        if ledger and self.reader.validate_provenance(ledger.provenance):
             data["source_coverage"] = ledger.coverage or None
             if progress and progress.content:
                 data["partial"] = self.grounded_view(
@@ -413,10 +417,14 @@ class StrixyConversations:
                     "Ask an administrator to configure it.",
                 )
             if focus:
-                reader = CaseSources(self.db, self.human, self.case_id)
                 for source_id in focus:
-                    reader.read(source_id)
+                    self.reader.read(source_id)
             messages = self.messages(conversation_id)
+            if len(messages) >= config.max_messages:
+                raise RateLimitException(
+                    "This conversation has reached its message limit. "
+                    "Start a new conversation to continue."
+                )
             assert strixy.id is not None
             run = StrixyRun(
                 conversation_id=conversation_id,
@@ -439,7 +447,7 @@ class StrixyConversations:
                 + len(config.instructions.encode("utf-8"))
                 + 32
             )
-            if len(messages) + 1 > config.max_messages or size > config.max_input_bytes:
+            if size > config.max_input_bytes:
                 run.status = "completed"
                 run.limit_code = "input_limit"
                 run.finished_at = get_utc_now()

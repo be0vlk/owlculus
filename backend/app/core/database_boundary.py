@@ -107,6 +107,8 @@ class DatabaseRoute(APIRoute):
                 # Retrieve a worker exception even when the client has gone.
                 if not work.cancelled():
                     work.exception()
+                # The traceback keeps this frame, and so the unsent response, alive.
+                del work
                 raise
 
         return handle

@@ -197,6 +197,30 @@ class CaseSources:
         self.db, self.human, self.case_id = db, human, case_id
         self.strixy = require_strixy_access(db, human, case_id)
         self.readers = (human, self.strixy)
+        self._readable_cases: dict[int, bool] = {}
+        self._summaries: dict[str, CaseSource | None] = {}
+
+    def case_readable(self, case_id: int) -> bool:
+        if case_id not in self._readable_cases:
+            try:
+                for user in self.readers:
+                    CaseAccess(self.db).readable(user, case_id)
+                self._readable_cases[case_id] = True
+            except (AuthorizationException, ResourceNotFoundException):
+                self._readable_cases[case_id] = False
+        return self._readable_cases[case_id]
+
+    def read_summary(self, source_id: str) -> CaseSource | None:
+        """The first read() by this reader, without its result body; None if unavailable."""
+        if source_id not in self._summaries:
+            try:
+                source = self.read(source_id)
+                # Result bodies can be large, and versions and labels do not need them.
+                source.fields.pop("result", None)
+                self._summaries[source_id] = source
+            except (AuthorizationException, ResourceNotFoundException):
+                self._summaries[source_id] = None
+        return self._summaries[source_id]
 
     def read(self, source_id: str) -> CaseSource:
         try:
@@ -404,17 +428,17 @@ class CaseSources:
     def validate_provenance(
         self, references: list[dict], *, current: bool = False
     ) -> bool:
-        """Pinned historical scope remains required even if today's source is edited."""
-        try:
-            for ref in references:
-                for user in self.readers:
-                    for case_id in ref["case_ids"]:
-                        CaseAccess(self.db).readable(user, case_id)
-                source = self.read(ref["source_id"])
-                if current and source.version != ref["version"]:
-                    return False
-        except (AuthorizationException, ResourceNotFoundException):
-            return False
+        """Pinned historical scope remains required even if today's source is edited.
+
+        Each reader checks a Case or source once, because every message of a
+        conversation can pin the same ones. Use a new reader for a fresh check.
+        """
+        for ref in references:
+            if not all(self.case_readable(case_id) for case_id in ref["case_ids"]):
+                return False
+            source = self.read_summary(ref["source_id"])
+            if source is None or (current and source.version != ref["version"]):
+                return False
         return True
 
 

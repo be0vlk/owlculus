@@ -1,5 +1,6 @@
 """HTTP-level coverage for complete case ZIP exports."""
 
+import asyncio
 import csv
 import io
 import json
@@ -7,11 +8,13 @@ import tempfile
 from datetime import UTC, datetime
 from hashlib import sha256
 from io import BytesIO
+from threading import Event
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 from pypdf import PdfReader
 from sqlmodel import Session
 
@@ -34,6 +37,7 @@ from app.database.models import (
     User,
 )
 from app.main import app
+from app.services.export_service import ExportService
 from app.services.hunt_execution_export import (
     HuntExecutionExportFormat,
     RenderedHuntExecutionExport,
@@ -132,6 +136,71 @@ def test_sparse_closed_case_exports_as_a_self_describing_zip(
         assert json.loads(archive.read("CASE-003/tasks/tasks.json")) == []
         assert json.loads(archive.read("CASE-003/hunts/executions.json")) == []
 
+    assert list(tmp_path.glob("owlculus-case-export-*.zip")) == []
+
+
+def test_case_bundle_range_requests_remove_the_temp_file(
+    client: TestClient,
+    case_export_user: User,
+    case_export_case: Case,
+    tmp_path,
+    monkeypatch,
+):
+    app.dependency_overrides[get_current_user] = lambda: case_export_user
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    for range_header, expected_status in (
+        ("x", 400),
+        ("bytes=999999999-", 416),
+        ("bytes=0-3", 206),
+    ):
+        response = client.get(
+            f"{settings.API_V1_STR}/cases/{case_export_case.id}/export",
+            headers={"Range": range_header},
+        )
+
+        assert response.status_code == expected_status
+        assert list(tmp_path.glob("owlculus-case-export-*.zip")) == []
+
+    assert response.content == b"PK\x03\x04"
+
+
+async def test_case_bundle_cancelled_during_build_removes_the_temp_file(
+    client: TestClient,
+    case_export_user: User,
+    case_export_case: Case,
+    tmp_path,
+    monkeypatch,
+):
+    app.dependency_overrides[get_current_user] = lambda: case_export_user
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    entered, release = Event(), Event()
+    archives = []
+    build = ExportService.export_case_bundle
+
+    def hold(*args):
+        artifact = build(*args)
+        archives.append(artifact.path.exists())
+        entered.set()
+        assert release.wait(10)
+        return artifact
+
+    monkeypatch.setattr(ExportService, "export_case_bundle", hold)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as api:
+        export = asyncio.create_task(
+            api.get(f"{settings.API_V1_STR}/cases/{case_export_case.id}/export")
+        )
+        try:
+            assert await asyncio.to_thread(entered.wait, 3)
+            export.cancel()
+        finally:
+            release.set()
+            await asyncio.gather(export, return_exceptions=True)
+
+    assert export.cancelled()
+    assert archives == [True]
     assert list(tmp_path.glob("owlculus-case-export-*.zip")) == []
 
 

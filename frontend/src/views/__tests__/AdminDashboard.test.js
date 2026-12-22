@@ -53,6 +53,7 @@ beforeEach(() => {
     invite(1, 'Admin'),
     invite(2, 'Investigator', { is_expired: true }),
     invite(3, 'Analyst', { is_used: true }),
+    invite(4, 'Investigator', { is_revoked: true }),
   ]
   originalAdapter = api.defaults.adapter
   adapter = vi.fn(async (config) => {
@@ -173,7 +174,7 @@ describe('routed Admin workspaces', () => {
     expect(input(panel(wrapper, 'users'), 'Search users...').element.value).toBe('example.test')
     expect(panel(wrapper, 'users').text()).not.toContain('Cleo@example.test')
   })
-  it('opens invitations from Users and separates pending, expired and used invitations', async () => {
+  it('opens invitations from Users and separates pending, expired, revoked and used invitations', async () => {
     const wrapper = await mountDashboard()
     await select(wrapper, 'Invite user')
     expect(router.currentRoute.value.query.tab).toBe('invites')
@@ -187,13 +188,19 @@ describe('routed Admin workspaces', () => {
     expect(document.activeElement).toBe(button(content, 'Invite user').element)
     expect(content.get('tbody').text()).toContain('Pending')
     expect(content.get('tbody').text()).not.toContain('Expired')
+    expect(content.get('tbody').text()).not.toContain('Revoked')
     expect(content.get('tbody').text()).not.toContain('Used')
     await choose(content, 'Invitation status', 'Expired')
     expect(content.get('tbody').text()).toContain('Expired')
     expect(content.get('tbody').text()).not.toContain('Pending')
+    await choose(content, 'Invitation status', 'Revoked')
+    expect(content.get('tbody').text()).toContain('Revoked')
+    expect(content.get('tbody').text()).not.toContain('Pending')
+    expect(content.find('[aria-label="Copy invite link"]').exists()).toBe(false)
+    expect(content.find('[aria-label="Delete invite"]').exists()).toBe(true)
     await choose(content, 'Invitation status', 'All invitations')
     expect(content.get('tbody').text()).toContain('Used')
-    expect(content.get('tbody').findAll('tr')).toHaveLength(3)
+    expect(content.get('tbody').findAll('tr')).toHaveLength(4)
   })
   it('retains configuration and evidence drafts and chosen template subtab without submitting', async () => {
     const wrapper = await mountDashboard('/admin?tab=configuration')

@@ -1,11 +1,15 @@
 """Case, case membership and case entity routes."""
 
+from pathlib import Path
 from typing import Annotated, List, Optional
+from weakref import finalize
 
+from anyio import CancelScope
 from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sqlmodel import Session
-from starlette.background import BackgroundTask
+from starlette.types import Receive, Scope, Send
 
 from app import schemas
 from app.core.database_boundary import DatabaseRoute
@@ -18,6 +22,23 @@ from app.services.entity_service import EntityService
 from app.services.export_service import EntityExportFormat, ExportService
 
 router = APIRouter(route_class=DatabaseRoute)
+
+
+class _TemporaryFileResponse(FileResponse):
+    """Serve a file once and delete it however the response ends."""
+
+    def __init__(self, path: Path, *, media_type: str, filename: str) -> None:
+        super().__init__(path, media_type=media_type, filename=filename)
+        # A request cancelled before sending drops the response without calling it.
+        self._delete = finalize(self, path.unlink, missing_ok=True)
+
+    # FileResponse skips its background task on a rejected Range or failed send.
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            with CancelScope(shield=True):
+                await run_in_threadpool(self._delete)
 
 
 @router.post("/", response_model=schemas.Case, status_code=status.HTTP_201_CREATED)
@@ -124,11 +145,10 @@ async def export_case(
 ):
     artifact = ExportService(db).export_case_bundle(case_id, current_user)
 
-    return FileResponse(
+    return _TemporaryFileResponse(
         path=artifact.path,
         media_type="application/zip",
         filename=artifact.filename,
-        background=BackgroundTask(artifact.path.unlink, missing_ok=True),
     )
 
 

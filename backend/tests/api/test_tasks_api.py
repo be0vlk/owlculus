@@ -185,6 +185,33 @@ class TestTaskTemplatesAPI:
         finally:
             app.dependency_overrides.clear()
 
+    def test_list_templates_limits_creator_to_id_and_username(
+        self,
+        session: Session,
+        test_admin: User,
+        test_analyst: User,
+        test_template: TaskTemplate,
+        client: TestClient,
+    ):
+        """Test a non-admin does not receive the creator's account profile"""
+        app.dependency_overrides[get_current_user] = override_get_current_user_factory(
+            test_analyst
+        )
+        app.dependency_overrides[get_db] = override_get_db_factory(session)
+
+        try:
+            response = client.get("/api/tasks/templates?include_inactive=true")
+            assert response.status_code == status.HTTP_200_OK
+            template = next(
+                t for t in response.json() if t["name"] == test_template.name
+            )
+            assert template["creator"] == {
+                "id": test_admin.id,
+                "username": test_admin.username,
+            }
+        finally:
+            app.dependency_overrides.clear()
+
     def test_list_templates_unauthorized(self, client: TestClient):
         """Test template listing without authentication"""
         response = client.get("/api/tasks/templates")
@@ -379,7 +406,9 @@ class TestTasksAPI:
         test_task: Task,
         client: TestClient,
     ):
-        """Test successful task retrieval"""
+        """Test a task names its users without their account profiles"""
+        test_task.completed_by_id = test_admin.id
+        session.commit()
         app.dependency_overrides[get_current_user] = override_get_current_user_factory(
             test_admin
         )
@@ -391,6 +420,11 @@ class TestTasksAPI:
             data = response.json()
             assert data["id"] == test_task.id
             assert data["title"] == test_task.title
+            for field in ("assigned_to", "assigned_by", "completed_by"):
+                assert data[field] == {
+                    "id": test_admin.id,
+                    "username": test_admin.username,
+                }
         finally:
             app.dependency_overrides.clear()
 

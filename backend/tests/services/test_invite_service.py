@@ -16,6 +16,7 @@ from app.core.security import verify_password
 from app.core.utils import get_utc_now
 from app.database import models
 from app.services.invite_service import TOKEN_LENGTH, InviteService
+from app.services.user_service import UserService
 
 
 def add_invite(
@@ -54,6 +55,7 @@ async def test_create_and_list_invites(session: Session, test_admin: models.User
     assert created.token == "generated-token"
     assert listed[0].id == created.id
     assert listed[0].created_by_username == test_admin.username
+    assert listed[0].is_revoked is False
     token_urlsafe.assert_called_once_with(TOKEN_LENGTH)
 
 
@@ -141,6 +143,50 @@ async def test_registration_rejects_invalid_invite(session: Session):
 
     with pytest.raises(ValidationException, match="Invalid invite token"):
         await InviteService(session).register_user_with_invite(registration)
+
+
+@pytest.mark.parametrize("change", [{"role": "Investigator"}, {"is_active": False}])
+async def test_invite_is_rejected_once_creator_loses_admin(
+    session: Session, test_admin: models.User, change: dict
+):
+    creator = models.User(
+        username="formeradmin",
+        email="former@example.com",
+        password_hash="unused",
+        role="Admin",
+    )
+    session.add(creator)
+    session.commit()
+    service = InviteService(session)
+    invite = await service.create_invite(
+        schemas.InviteCreate(role="Admin"), current_user=creator
+    )
+    assert (await service.validate_invite(invite.token)).valid is True
+
+    await UserService(session).update_user(
+        creator.id, schemas.UserUpdate(**change), current_user=test_admin
+    )
+
+    assert (await service.validate_invite(invite.token)).valid is False
+    listed = await service.get_invites(current_user=test_admin)
+    assert listed[0].is_revoked is True
+    with pytest.raises(ValidationException, match="Invite is no longer valid"):
+        await service.register_user_with_invite(
+            schemas.UserRegistration(
+                username="newuser",
+                email="new@example.com",
+                password="secret-password",
+                token=invite.token,
+            )
+        )
+    session.refresh(invite)
+    assert invite.used_at is None
+    assert (
+        session.exec(
+            select(models.User).where(models.User.username == "newuser")
+        ).first()
+        is None
+    )
 
 
 async def test_delete_invite(session: Session, test_admin: models.User):
