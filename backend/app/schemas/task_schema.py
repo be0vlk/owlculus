@@ -6,7 +6,6 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict
 
 from ..core.enums import TaskPriority, TaskStatus
-from .user_schema import User
 
 
 class TaskTemplateCreate(BaseModel):
@@ -27,7 +26,7 @@ class TaskTemplateUpdate(BaseModel):
     definition_json: Optional[Dict[str, Any]] = None
 
 
-class TaskTemplateCreator(BaseModel):
+class TaskUser(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -41,7 +40,7 @@ class TaskTemplateResponse(TaskTemplateCreate):
     created_by_id: Optional[int] = None
     created_at: datetime
     updated_at: datetime
-    creator: Optional[TaskTemplateCreator] = None
+    creator: Optional[TaskUser] = None
 
 
 class TaskBase(BaseModel):
@@ -81,9 +80,9 @@ class TaskResponse(TaskBase):
     updated_at: datetime
 
     template: Optional[TaskTemplateResponse] = None
-    assigned_to: Optional[User] = None
-    assigned_by: User
-    completed_by: Optional[User] = None
+    assigned_to: Optional[TaskUser] = None
+    assigned_by: TaskUser
+    completed_by: Optional[TaskUser] = None
 
 
 class BulkTaskAssign(BaseModel):

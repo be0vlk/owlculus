@@ -406,7 +406,9 @@ class TestTasksAPI:
         test_task: Task,
         client: TestClient,
     ):
-        """Test successful task retrieval"""
+        """Test a task names its users without their account profiles"""
+        test_task.completed_by_id = test_admin.id
+        session.commit()
         app.dependency_overrides[get_current_user] = override_get_current_user_factory(
             test_admin
         )
@@ -418,6 +420,11 @@ class TestTasksAPI:
             data = response.json()
             assert data["id"] == test_task.id
             assert data["title"] == test_task.title
+            for field in ("assigned_to", "assigned_by", "completed_by"):
+                assert data[field] == {
+                    "id": test_admin.id,
+                    "username": test_admin.username,
+                }
         finally:
             app.dependency_overrides.clear()
 
