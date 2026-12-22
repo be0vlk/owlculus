@@ -135,6 +135,32 @@ def test_sparse_closed_case_exports_as_a_self_describing_zip(
     assert list(tmp_path.glob("owlculus-case-export-*.zip")) == []
 
 
+def test_case_bundle_range_requests_remove_the_temp_file(
+    client: TestClient,
+    case_export_user: User,
+    case_export_case: Case,
+    tmp_path,
+    monkeypatch,
+):
+    app.dependency_overrides[get_current_user] = lambda: case_export_user
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    for range_header, expected_status in (
+        ("x", 400),
+        ("bytes=999999999-", 416),
+        ("bytes=0-3", 206),
+    ):
+        response = client.get(
+            f"{settings.API_V1_STR}/cases/{case_export_case.id}/export",
+            headers={"Range": range_header},
+        )
+
+        assert response.status_code == expected_status
+        assert list(tmp_path.glob("owlculus-case-export-*.zip")) == []
+
+    assert response.content == b"PK\x03\x04"
+
+
 def test_case_bundle_composes_notes_entities_tasks_and_hunts(
     client: TestClient,
     session: Session,
