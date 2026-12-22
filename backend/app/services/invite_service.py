@@ -4,10 +4,11 @@ import secrets
 from datetime import UTC, timedelta
 
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 from sqlmodel import Session, col, select
 
 from app import schemas
+from app.core.enums import UserRole
 from app.core.exceptions import ResourceNotFoundException, ValidationException
 from app.core.logging import audit_operation
 from app.core.security import get_password_hash
@@ -34,6 +35,9 @@ def _validation_for(invite: models.Invite | None) -> schemas.InviteValidation:
         )
     if _is_expired(invite):
         return schemas.InviteValidation(valid=False, error="Invite has expired")
+    # An invite carries its creator's authority, so it must not outlive it.
+    if not invite.creator.is_active or invite.creator.role != UserRole.ADMIN.value:
+        return schemas.InviteValidation(valid=False, error="Invite is no longer valid")
     return schemas.InviteValidation(
         valid=True, role=invite.role, expires_at=invite.expires_at
     )
@@ -123,11 +127,13 @@ class InviteService:
         )
         try:
             with transaction(self.db):
-                # Refresh even an already-loaded invite after acquiring the lock.
+                # Refresh even an already-loaded invite and creator under the lock.
+                # PostgreSQL rejects FOR UPDATE on an outer join, hence innerjoin.
                 # Check wall-clock expiry here, after any competing transaction.
                 invite = self.db.exec(
                     select(models.Invite)
                     .where(models.Invite.token == registration.token)
+                    .options(joinedload(models.Invite.creator, innerjoin=True))  # type: ignore[arg-type]
                     .with_for_update()
                     .execution_options(populate_existing=True)
                 ).first()

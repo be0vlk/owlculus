@@ -191,6 +191,7 @@ async def test_insert_failure_rolls_back_claim(
         ("expire", "Invite has expired"),
         ("delete", "Invalid invite token"),
         ("use", "Invite has already been used"),
+        ("demote", "Invite is no longer valid"),
     ],
 )
 async def test_claim_rechecks_database_state(
@@ -208,6 +209,9 @@ async def test_claim_rechecks_database_state(
                 invite.expires_at = get_utc_now() - timedelta(seconds=1)
             elif change == "delete":
                 other.delete(invite)
+            elif change == "demote":
+                invite.creator.role = "Investigator"
+                invite.creator.is_superadmin = False
             else:
                 invite.used_at = get_utc_now()
             other.commit()
