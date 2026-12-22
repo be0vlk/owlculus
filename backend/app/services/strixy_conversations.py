@@ -216,7 +216,7 @@ class StrixyConversations:
         citations = []
         source_labels = {}
         for citation in saved_citations:
-            source = self.reader.read_once(citation["source_id"])
+            source = self.reader.read_summary(citation["source_id"])
             if source is None:
                 raise ResourceNotFoundException("Source unavailable")
             parts = citation["field"].split(":")
@@ -417,9 +417,8 @@ class StrixyConversations:
                     "Ask an administrator to configure it.",
                 )
             if focus:
-                reader = CaseSources(self.db, self.human, self.case_id)
                 for source_id in focus:
-                    reader.read(source_id)
+                    self.reader.read(source_id)
             messages = self.messages(conversation_id)
             if len(messages) >= config.max_messages:
                 raise RateLimitException(

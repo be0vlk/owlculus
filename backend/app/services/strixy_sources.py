@@ -198,7 +198,7 @@ class CaseSources:
         self.strixy = require_strixy_access(db, human, case_id)
         self.readers = (human, self.strixy)
         self._readable_cases: dict[int, bool] = {}
-        self._read_once: dict[str, CaseSource | None] = {}
+        self._summaries: dict[str, CaseSource | None] = {}
 
     def case_readable(self, case_id: int) -> bool:
         if case_id not in self._readable_cases:
@@ -210,17 +210,17 @@ class CaseSources:
                 self._readable_cases[case_id] = False
         return self._readable_cases[case_id]
 
-    def read_once(self, source_id: str) -> CaseSource | None:
+    def read_summary(self, source_id: str) -> CaseSource | None:
         """The first read() by this reader, without its result body; None if unavailable."""
-        if source_id not in self._read_once:
+        if source_id not in self._summaries:
             try:
                 source = self.read(source_id)
                 # Result bodies can be large, and versions and labels do not need them.
                 source.fields.pop("result", None)
-                self._read_once[source_id] = source
+                self._summaries[source_id] = source
             except (AuthorizationException, ResourceNotFoundException):
-                self._read_once[source_id] = None
-        return self._read_once[source_id]
+                self._summaries[source_id] = None
+        return self._summaries[source_id]
 
     def read(self, source_id: str) -> CaseSource:
         try:
@@ -436,7 +436,7 @@ class CaseSources:
         for ref in references:
             if not all(self.case_readable(case_id) for case_id in ref["case_ids"]):
                 return False
-            source = self.read_once(ref["source_id"])
+            source = self.read_summary(ref["source_id"])
             if source is None or (current and source.version != ref["version"]):
                 return False
         return True
