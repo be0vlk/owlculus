@@ -55,6 +55,7 @@ async def test_create_and_list_invites(session: Session, test_admin: models.User
     assert created.token == "generated-token"
     assert listed[0].id == created.id
     assert listed[0].created_by_username == test_admin.username
+    assert listed[0].is_revoked is False
     token_urlsafe.assert_called_once_with(TOKEN_LENGTH)
 
 
@@ -167,6 +168,8 @@ async def test_invite_is_rejected_once_creator_loses_admin(
     )
 
     assert (await service.validate_invite(invite.token)).valid is False
+    listed = await service.get_invites(current_user=test_admin)
+    assert listed[0].is_revoked is True
     with pytest.raises(ValidationException, match="Invite is no longer valid"):
         await service.register_user_with_invite(
             schemas.UserRegistration(

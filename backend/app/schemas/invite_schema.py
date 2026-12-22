@@ -32,6 +32,7 @@ class InviteListResponse(BaseModel):
     used_at: Optional[datetime] = None
     is_expired: bool
     is_used: bool
+    is_revoked: bool
     created_by_username: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)

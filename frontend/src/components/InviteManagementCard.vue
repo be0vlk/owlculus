@@ -121,7 +121,7 @@
       <template #[`item.actions`]="{ item }">
         <div class="d-flex ga-2">
           <v-btn
-            v-if="!item.is_used && !item.is_expired"
+            v-if="isPending(item)"
             color="info"
             size="small"
             variant="outlined"
@@ -216,24 +216,25 @@ const headers = [
 const inviteStatus = (invite) => {
   if (invite.is_used) return { label: 'Used', color: 'success' }
   if (invite.is_expired) return { label: 'Expired', color: 'error' }
+  if (invite.is_revoked) return { label: 'Revoked', color: 'error' }
   return { label: 'Pending', color: 'primary' }
 }
+const isPending = (invite) => inviteStatus(invite).label === 'Pending'
 
 const statusFilter = ref('pending')
 const statusOptions = [
   { title: 'Pending', value: 'pending' },
   { title: 'Expired', value: 'expired' },
+  { title: 'Revoked', value: 'revoked' },
   { title: 'All invitations', value: 'all' },
 ]
-const pendingCount = computed(
-  () => invites.value.filter((invite) => !invite.is_used && !invite.is_expired).length,
-)
+const pendingCount = computed(() => invites.value.filter(isPending).length)
 const filteredInvites = computed(() =>
-  invites.value.filter((invite) => {
-    if (statusFilter.value === 'pending') return !invite.is_used && !invite.is_expired
-    if (statusFilter.value === 'expired') return !invite.is_used && invite.is_expired
-    return true
-  }),
+  invites.value.filter(
+    (invite) =>
+      statusFilter.value === 'all' ||
+      inviteStatus(invite).label.toLowerCase() === statusFilter.value,
+  ),
 )
 watch([loading, error, pendingCount], () => {
   if (!loading.value) emit('count', error.value ? null : pendingCount.value)
@@ -271,7 +272,7 @@ const rowItems = (invite) => [
   {
     title: 'Copy invite link',
     icon: 'mdi-content-copy',
-    show: !invite.is_used && !invite.is_expired,
+    show: isPending(invite),
     action: () => handleCopyInviteLink(invite),
   },
   {

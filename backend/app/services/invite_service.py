@@ -8,7 +8,6 @@ from sqlalchemy.orm import joinedload, selectinload
 from sqlmodel import Session, col, select
 
 from app import schemas
-from app.core.enums import UserRole
 from app.core.exceptions import ResourceNotFoundException, ValidationException
 from app.core.logging import audit_operation
 from app.core.security import get_password_hash
@@ -26,6 +25,11 @@ def _is_expired(invite: models.Invite) -> bool:
     return invite.expires_at.replace(tzinfo=UTC) <= get_utc_now()
 
 
+# An invite carries its creator's authority, so it must not outlive it.
+def _is_revoked(invite: models.Invite) -> bool:
+    return not (invite.creator.is_active and CaseAccess.is_admin(invite.creator))
+
+
 def _validation_for(invite: models.Invite | None) -> schemas.InviteValidation:
     if invite is None:
         return schemas.InviteValidation(valid=False, error="Invalid invite token")
@@ -35,8 +39,7 @@ def _validation_for(invite: models.Invite | None) -> schemas.InviteValidation:
         )
     if _is_expired(invite):
         return schemas.InviteValidation(valid=False, error="Invite has expired")
-    # An invite carries its creator's authority, so it must not outlive it.
-    if not invite.creator.is_active or invite.creator.role != UserRole.ADMIN.value:
+    if _is_revoked(invite):
         return schemas.InviteValidation(valid=False, error="Invite is no longer valid")
     return schemas.InviteValidation(
         valid=True, role=invite.role, expires_at=invite.expires_at
@@ -93,6 +96,7 @@ class InviteService:
                 used_at=invite.used_at,
                 is_expired=_is_expired(invite),
                 is_used=invite.used_at is not None,
+                is_revoked=_is_revoked(invite),
                 created_by_username=invite.creator.username,
             )
             for invite in invites
