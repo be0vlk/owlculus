@@ -27,6 +27,13 @@ class TaskTemplateUpdate(BaseModel):
     definition_json: Optional[Dict[str, Any]] = None
 
 
+class TaskTemplateCreator(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+
+
 class TaskTemplateResponse(TaskTemplateCreate):
     model_config = ConfigDict(from_attributes=True)
 
@@ -34,7 +41,7 @@ class TaskTemplateResponse(TaskTemplateCreate):
     created_by_id: Optional[int] = None
     created_at: datetime
     updated_at: datetime
-    creator: Optional[User] = None
+    creator: Optional[TaskTemplateCreator] = None
 
 
 class TaskBase(BaseModel):
